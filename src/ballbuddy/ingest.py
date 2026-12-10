@@ -165,8 +165,10 @@ class Ingestion:
         return self.query("""SELECT *,allowance-used-reserved AS remaining FROM quota_ledger
                              ORDER BY starts DESC, provider LIMIT 100""")
 
-    def _register(self, run, tasks):
+    def _register(self, run, tasks, progress=None):
         for start in range(0, len(tasks), MAX_BATCH):
+            if progress:
+                progress(f"D1: registering tasks {start + 1:,}–{min(start + MAX_BATCH, len(tasks)):,} of {len(tasks):,}")
             batch = [dict(task, fingerprint=fingerprint(task)) for task in tasks[start:start+MAX_BATCH]]
             self.query("""INSERT OR IGNORE INTO ingestion_tasks
                (fingerprint,run_id,provider,league,dataset,season,request,credits)
@@ -176,7 +178,9 @@ class Ingestion:
             self.query("""INSERT OR IGNORE INTO ingestion_members SELECT ?,value FROM json_each(?)""",
                        (run, encode([t["fingerprint"] for t in batch]).decode()))
 
-    def apply(self, plan, *, max_calls, max_credits, approved=False):
+    def apply(self, plan, *, max_calls, max_credits, approved=False, progress=None):
+        if progress:
+            progress("Validating sealed plan and approved caps")
         copy = seal_plan(plan, plan["league"], plan["schedule"])
         if copy != plan or not plan["tasks"]:
             raise ValueError("plan changed or contains no requests; regenerate it")
@@ -186,14 +190,20 @@ class Ingestion:
             raise ValueError("metered plan requires explicit budget approval")
         schedule = encode(plan["schedule"])
         schedule_sha = sha256(schedule)
+        if progress:
+            progress("Storing and verifying the pinned schedule")
         self.store.put(f"schedules/{schedule_sha}.json", schedule)
         run, now = plan["id"], int(self.now())
+        if progress:
+            progress("D1: opening run and checking immutable caps")
         self.query("INSERT OR IGNORE INTO ingestion_runs VALUES (?,?,'preparing',?,?,?,?)",
                    (run, plan["league"], max_calls, max_credits, schedule_sha, now))
         stored = self.query("SELECT max_calls,max_credits FROM ingestion_runs WHERE id=?", (run,))[0]
         if stored != {"max_calls": max_calls, "max_credits": max_credits}:
             raise ValueError("run already has different immutable caps")
-        self._register(run, plan["tasks"])
+        self._register(run, plan["tasks"], progress)
+        if progress:
+            progress("D1: activating run")
         self.query("UPDATE ingestion_runs SET status='active' WHERE id=? AND status='preparing'", (run,))
         return run
 
@@ -310,7 +320,7 @@ class Ingestion:
             raise IOError("pinned schedule is missing")
         return json.loads(data)
 
-    def work(self, league, run=None, *, fetch=None):
+    def work(self, league, run=None, *, fetch=None, progress=None):
         from . import datasets
 
         job = self.claim(league, run)
@@ -330,28 +340,51 @@ class Ingestion:
         thread.start()
         try:
             task = json.loads(job["request"])
+            label = f"{task['provider']}/{task['dataset']} {task['season']}"
+            if progress:
+                game_id = str(task["params"].get("GameID", ""))
+                date = task.get("date", "")
+                if re.fullmatch(r"\d{1,12}", game_id):
+                    label += f" · game {game_id}"
+                elif isinstance(date, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", date):
+                    label += f" · {date}"
+                label += f" · {job['fingerprint'][:10]}"
+
+            def stage(message):
+                if progress:
+                    progress(f"{label} · {message}")
+
+            stage("checking receipts")
             if task["dataset"] == "injuries" or task["endpoint"] == "official-injury-report":
                 self._transition(job, "failed", error="dataset_retired")
+                stage("retired dataset; no request sent")
                 return {"status": "failed", "fingerprint": job["fingerprint"], "error": "dataset_retired"}
             is_traditional_box = task["endpoint"] == datasets.NBA_BOX
             receipts = self.query("SELECT * FROM request_receipts WHERE fingerprint=? ORDER BY sent_at DESC,id DESC",
                                   (job["fingerprint"],))
             if receipts and receipts[0]["state"] == "uncertain":
                 self._transition(job, "uncertain", error="unreconciled_receipt")
+                stage("previous charge unresolved; no request sent")
                 return {"status": "uncertain", "fingerprint": job["fingerprint"]}
             receipt = receipts[0] if receipts and receipts[0]["state"] in {"reserved", "response", "reconciled_recover"} else None
             if receipt is None:
                 if len(receipts) >= MAX_ATTEMPTS:
                     self._transition(job, "failed", error="retry_limit")
+                    stage("retry limit reached; no request sent")
                     return {"status": "failed", "fingerprint": job["fingerprint"]}
+                stage("reserving request against run and provider limits")
                 receipt = self._reserve(job)
                 if receipt is None:
                     self._transition(job, "queued", delay=5, error="waiting_for_budget_or_provider")
+                    stage("no reservation (pacing, another reservation, or a budget cap); eligible to recheck in 5s")
                     return {"status": "paused", "fingerprint": job["fingerprint"]}
+                stage(f"requesting provider (attempt {len(receipts) + 1}, up to {receipt['worst']} credits)")
                 try:
                     status, headers, body = (fetch or datasets.fetch)(task)
                 except Exception:
                     # A metered attempt can be charged despite a lost or unreadable response.
+                    stage("provider response unavailable; charge unknown" if receipt["worst"]
+                          else "provider response unavailable; applying retry policy")
                     return self._lost(job, receipt, len(receipts)+1, "transport")
                 if is_traditional_box:
                     body = _box_without_comments(body)
@@ -362,16 +395,19 @@ class Ingestion:
                 metadata = {"status": status, "headers": headers, "received_at": instant(self.now())}
                 packed = gzip.compress(encode(metadata) + b"\n" + body, mtime=0)
                 journal = f"receipts/{receipt['id']}.json.gz"
+                stage(f"HTTP {status}; saving recovery journal")
                 self.store.put(journal, packed)
             else:
+                stage("recovering journal; not requesting provider")
                 packed = self.store.get(f"receipts/{receipt['id']}.json.gz")
                 if packed is None:
+                    stage("recovery journal missing; applying reconciliation or retry policy")
                     return self._lost(job, receipt, len(receipts), "missing_receipt")
                 head, body = gzip.decompress(packed).split(b"\n", 1)
                 metadata = json.loads(head)
                 if is_traditional_box:
                     body = _box_without_comments(body)
-            return self._commit(job, task, receipt, metadata, body, datasets)
+            return self._commit(job, task, receipt, metadata, body, datasets, stage)
         finally:
             stop.set()
             thread.join(timeout=0.1)
@@ -387,7 +423,7 @@ class Ingestion:
         self._transition(job, state, error=error, delay=delay)
         return {"status": state, "fingerprint": job["fingerprint"]}
 
-    def _commit(self, job, task, receipt, meta, body, datasets):
+    def _commit(self, job, task, receipt, meta, body, datasets, stage):
         status, headers, observed = meta["status"], meta["headers"], meta["received_at"]
         status_ok = 200 <= status < 300
         worst = receipt["worst"]
@@ -403,6 +439,7 @@ class Ingestion:
         if not re.fullmatch(r"season|\d{4}-\d\d-\d\d", date):
             date = "season"
         raw_key = f"raw/{task['provider']}/{task['league']}/{task['dataset']}/season={task['season']}/date={date}/{raw_sha}.json.gz"
+        stage(f"HTTP {status}; archiving response and recording provider usage")
         self.store.put(raw_key, raw)
         self._settle(job, receipt, "uncertain" if uncertain else "response", cost=None if uncertain else cost,
                      status=status, observed=observed, headers=headers)
@@ -415,12 +452,18 @@ class Ingestion:
             result["status"] = "uncertain" if uncertain else "queued" if retry else "failed"
             if retry:
                 self._settle(job, receipt, "retry", cost=cost, status=status, observed=observed, headers=headers)
-            self._transition(job,result["status"],error=f"http_{status}",delay=_retry_delay(headers,attempts) if retry else 0,raw=raw_ref)
+            delay = _retry_delay(headers, attempts) if retry else 0
+            self._transition(job, result["status"], error=f"http_{status}", delay=delay, raw=raw_ref)
+            action = ("charge unresolved; reconcile before retrying" if uncertain else
+                      f"retry eligible in {delay}s" if retry else "request failed")
+            stage(f"HTTP {status}; {action}")
             return result
+        stage("normalizing archived response")
         try:
             payload = json.loads(body)
             children = datasets.split_task(task, payload)
             if children:
+                stage(f"splitting saturated response into {len(children)} child requests")
                 for child in children:
                     validate_task(child, job["league"])
                 self._register(job["run_id"], children)
@@ -440,6 +483,7 @@ class Ingestion:
                 if memberships:
                     outputs["roster_memberships"] = memberships
             manifests = {}
+            stage("writing and verifying Parquet partitions")
             for dataset, values in outputs.items():
                 partitions = {}
                 for row in values:
@@ -461,8 +505,10 @@ class Ingestion:
                                             min_known=min(known,default=None),max_known=max(known,default=None))
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
             self._transition(job,"failed",error=f"schema_{type(exc).__name__}",raw=raw_ref)
+            stage(f"normalization failed ({type(exc).__name__}); raw response retained")
             return {**result, "status": "failed", "error": "schema_validation"}
         self._transition(job,"complete",raw=raw_ref,manifests=manifests)
+        stage("published verified partitions")
         return {**result,"rows":len(rows),"partitions":len(manifests)}
 
 

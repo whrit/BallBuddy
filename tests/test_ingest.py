@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 from ballbuddy.catalog import manifests, read_rows
@@ -95,6 +96,15 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(status["spend"],{"calls":1,"used":0,"reserved":30})
         self.assertNotIn("never-serialize",json.dumps(status))
         self.runner.resume(run)
+        from ballbuddy.ingestcli import main
+        output, logs = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(logs), self.assertRaises(SystemExit) as exc:
+            main(["--offline", "--state", self.tmp.name, "worker", "--run", run, "--fixture", self.tmp.name])
+        self.assertEqual(exc.exception.code, 1)
+        self.assertIn("needs_reconciliation", logs.getvalue())
+        self.assertIn("30 reserved", logs.getvalue())
+        self.assertNotIn("never-serialize", logs.getvalue())
+        self.assertEqual(json.loads(output.getvalue())["status"], "worker_ready")
         self.assertIsNone(self.runner.work("nba",run,fetch=empty))
         self.runner.reconcile(fingerprint(task()),charged=30,retry=True)
         self.now += 1
@@ -153,6 +163,86 @@ class IngestTests(unittest.TestCase):
             result = self.runner.work("nba", run, fetch=lambda _: self.fail("retired provider request"))
         self.assertEqual(result["error"], "dataset_retired")
         self.assertEqual(self.runner.status(run)["spend"]["calls"], 0)
+
+    def test_cli_backfill_progress_keeps_json_clean_and_worker_exits(self):
+        from ballbuddy.ingestcli import main
+
+        def cli(*args):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                main(["--offline", "--state", self.tmp.name, *args])
+            self.assertNotIn("\x1b", stderr.getvalue())
+            return stdout.getvalue(), stderr.getvalue()
+
+        root = Path(self.tmp.name)
+        plan_path, schedule = root / "plan.json", root / "schedule.json"
+        season = ("--from-season", "2024-25", "--to-season", "2024-25")
+        stdout, logs = cli("plan", "--dataset", "games", *season, "--output", str(plan_path))
+        self.assertEqual(stdout, "")
+        self.assertIn("1 requests / 0 maximum credits", logs)
+        plan = json.loads(plan_path.read_text())
+        game = {"gameId":"0022400001", "gameDateTimeUTC":"2024-11-15T20:00:00Z", "gameStatus":3,
+                "homeTeam":{"teamId":1,"score":100}, "awayTeam":{"teamId":2,"score":99}}
+        payload = {"leagueSchedule":{"seasonYear":"2024-25","gameDates":[{"games":[game]}]}}
+        (root / f"{plan['tasks'][0]['fingerprint']}.json").write_text(json.dumps(payload))
+
+        stdout, logs = cli("apply", "--plan", str(plan_path), "--max-calls", "1", "--max-credits", "0")
+        self.assertEqual(json.loads(stdout)["status"], "active")
+        self.assertIn("Run registered", logs)
+        stdout, logs = cli("worker", "--run", plan["id"], "--fixture", str(root))
+        ready, end = json.JSONDecoder().raw_decode(stdout)
+        self.assertEqual((ready["status"], json.loads(stdout[end:])["status"]), ("worker_ready", "complete"))
+        self.assertIn("Run complete", logs)
+        self.assertIn("1/1 attempts recorded", " ".join(logs.split()))
+        stdout, logs = cli("--quiet", "status", "--run", plan["id"])
+        self.assertEqual(json.loads(stdout)["status"], "complete")
+        self.assertEqual(logs, "")
+
+        stdout, logs = cli("export-schedule", "--season", "2024-25", "--output", str(schedule))
+        self.assertEqual(stdout, "")
+        self.assertIn("Exported 1 games", logs)
+        self.assertEqual(json.loads(schedule.read_text())[0]["home_points"], 100)
+        common = ("--schedule", str(schedule))
+        stdout, logs = cli("plan", "--dataset", "teams,advanced,plays", *season, *common)
+        self.assertEqual(json.loads(stdout)["calls"], 3)
+        self.assertIn("advanced: 1", logs)
+        stdout, logs = cli("plan", "--dataset", "odds", "--odds-policy", "pregame", *season, *common)
+        plan = json.loads(stdout)
+        self.assertEqual((plan["calls"], plan["credits"]), (5, 150))
+        self.assertIn("150 maximum credits", logs)
+        stdout, logs = cli("quota", "--provider", "odds", "--period-start", "2025-01-01T00:00:00Z",
+                           "--period-end", "2025-02-01T00:00:00Z", "--allowance", "150")
+        self.assertEqual(json.loads(stdout)[0]["remaining"], 150)
+        self.assertIn("150/150 credits left", logs)
+        stdout, logs = cli("audit", "--season", "2024-25", *common, "--record")
+        self.assertEqual(json.loads(stdout)["gaps"]["plays"], [game["gameId"]])
+        self.assertIn("Recorded audit", logs)
+        self.assertIn("plays: 1", logs)
+        stdout, logs = cli("manifest", "--season", "2024-25")
+        self.assertEqual(json.loads(stdout)["by_dataset"], {"games":1})
+        self.assertIn("Pinned 1 partitions", logs)
+
+    def test_cli_cloud_failure_reports_stage_and_status_without_request_details(self):
+        from httpx import Request, Response
+        from ballbuddy.ingestcli import main
+
+        plan = seal_plan({"tasks":[task()]}, "nba")
+        path = Path(self.tmp.name) / "plan.json"
+        path.write_text(json.dumps(plan))
+        request = Request("POST", "https://api.cloudflare.com/private-db-id", headers={"Authorization":"Bearer do-not-log-this"})
+
+        def denied(*_):
+            Response(403, request=request).raise_for_status()
+
+        with (patch("ballbuddy.ingestcli.CloudflareStore", return_value=self.store),
+              patch.object(self.store.d1, "query", side_effect=denied),
+              contextlib.redirect_stderr(io.StringIO()) as logs, self.assertRaises(SystemExit) as exc):
+            main(["apply", "--plan", str(path), "--max-calls", "1", "--max-credits", "30", "--approve-budget"])
+        self.assertEqual(exc.exception.code, 1)
+        self.assertIn("opening run", logs.getvalue())
+        self.assertIn("D1 returned HTTP 403", logs.getvalue())
+        self.assertNotIn("do-not-log-this", logs.getvalue())
+        self.assertNotIn("private-db-id", logs.getvalue())
 
     def test_cache_cap_does_not_delete_unowned_files(self):
         cache = VerifiedCache(self.store.root / "cache",cap=5)

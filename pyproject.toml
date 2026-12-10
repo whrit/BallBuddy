@@ -15,6 +15,7 @@ dependencies = [
     "nba_api>=1.7,<3",
     "hmmlearn>=0.3.3,<1",
     "python-dotenv>=1.2.4",
+    "rich>=14,<15",
 ]
 [project.optional-dependencies]
 research = ["catboost>=1.2,<2", "streamlit>=1.40", "plotly>=5", "pandas>=2", "boto3>=1.35", "pyarrow>=17", "duckdb>=1.1", "polars>=1"]

@@ -25,14 +25,14 @@ Commands below use three completed seasons as an example. They write to R2/D1 wh
 uv run ballbuddy-ingest plan --dataset games,players --from-season 2023-24 --to-season 2025-26 --dry-run --max-credits 0 --output schedules-plan.json
 # Review calls. Example: 3 schedule and 9 season/player-log calls; extra headroom is for finite retries.
 uv run ballbuddy-ingest apply --plan schedules-plan.json --max-calls 16 --max-credits 0
-uv run ballbuddy-ingest worker --role ingestion --drain
+uv run ballbuddy-ingest worker --run "$(jq -r .id schedules-plan.json)"
 uv run ballbuddy-ingest status --run "$(jq -r .id schedules-plan.json)"
 uv run ballbuddy-ingest export-schedule --season 2023-24 --season 2024-25 --season 2025-26 --output nba-schedule.json
 
 uv run ballbuddy-ingest plan --dataset plays,teams,advanced --from-season 2023-24 --to-season 2023-24 --schedule nba-schedule.json --dry-run --output telemetry-plan.json
 # Review exact per-game totals before applying. Run this on a collector, not the GPU worker.
 uv run ballbuddy-ingest apply --plan telemetry-plan.json --max-calls "$(jq -r .calls telemetry-plan.json)" --max-credits 0
-uv run ballbuddy-ingest worker --role ingestion
+uv run ballbuddy-ingest worker --run "$(jq -r .id telemetry-plan.json)"
 ```
 
 If NBA Stats is unavailable, use a permitted exact-timestamp schedule JSON or Parquet for planning. Supply canonical `game_id`, `league`, `season`, `tip_utc`, `status`, `home_id`, `away_id`, and preferably `home_name`/`away_name`. A date-only result is not a tip. Check `coverage.missing` before applying; separately acquire schedules when odds/PBP requests cannot be generated. Traditional team box score tasks also publish player box scores without a second traditional-box request. Season logs remain the efficient default. Appearance memberships are not official roster intervals.
@@ -66,6 +66,8 @@ Published historical access tiers: 20K/$30, 100K/$59, 5M/$119, 15M/$249 per mont
 
 ### Collector failure, backup and retention
 
+- Ingestion commands print Rich progress on **stderr** and keep JSON on **stdout**, so `jq`, redirects, and sealed plans still work. Redirected stderr gets timestamped lines rather than animations. Use `ballbuddy-ingest --quiet …` for JSON without progress. The run display counts recorded attempts (including reservations), shows used and reserved credits for the owning run, and counts failed/split tasks separately from successful ones.
+- `worker --run "$RUN"` exits successfully when the run completes, and exits nonzero if registration is incomplete or the run settles with failed or unreconciled tasks. Omit `--run` for a long-running collector. `--drain` stops when nothing can run **now**, not necessarily when everything is complete. A pause may be provider pacing, an outstanding reservation, or a run/provider cap; check `status` and `quota` rather than assuming the pause is an HTTP failure.
 - `ballbuddy-ingest status --run "$RUN"` distinguishes completion, active tasks, schema failure and uncertain billing. `ballbuddy-ingest resume --run "$RUN"` rechecks a paused run without resetting spend. Reapply the **same** sealed file and caps after interrupted plan registration. Tasks shared between plans are charged to the first owning run.
 - Verified response journals are immutable. A worker recovering an expired lease resumes from an existing journal rather than calling the provider again. Take old workers offline and compare provider usage before `ballbuddy-ingest reconcile --task "$FINGERPRINT" --charged "$CONFIRMED_COST" --confirmed`; add `--retry` only to authorize another request within the existing caps. Do not claim a timed-out request was free. A missing journal is not proof that nothing was charged.
 - Keep the private R2 catalog and D1 metadata backups together. Preserve `raw/`, `receipts/`, `normalized/`, `manifests/`, `research/`, `audits/` and `imports/` referenced by active runs or reports. Verify checksums before restoring; do not reuse archive copies from other provider credentials. Review provider contracts before lifecycle deletion or redistribution. No BallBuddy auto-prune runs on authoritative storage. A task crash can leave harmless orphan objects; operator review is required before deleting them.

@@ -12,27 +12,33 @@ def manifests(store, league, season=None, dataset=None, *, limit=100):
         ORDER BY revision DESC,id LIMIT ?""", (league,season,season,dataset,dataset,limit))
 
 
-def scan_manifests(store, league, seasons, datasets=()):
+def scan_manifests(store, league, seasons, datasets=(), *, progress=None):
     filters = set(datasets)
     for season in sorted(set(seasons)):
         cursor = ("", "")
+        scanned = 0
         while True:
+            if progress:
+                progress(f"Reading {season} catalog ({scanned:,} references scanned)")
             rows = store.d1.query("""SELECT * FROM dataset_manifests WHERE league=? AND season=? AND dataset<>'injuries'
                 AND (fingerprint,id)>(?,?) ORDER BY fingerprint,id LIMIT 128""",
                 (league,season,*cursor))
             if not rows:
                 break
+            scanned += len(rows)
             cursor = (rows[-1]["fingerprint"], rows[-1]["id"])
             yield from (row for row in rows if not filters or row["dataset"] in filters)
 
 
-def pin(store, league, seasons, datasets=()):
-    refs = list(scan_manifests(store, league, seasons, datasets))
+def pin(store, league, seasons, datasets=(), *, progress=None):
+    refs = list(scan_manifests(store, league, seasons, datasets, progress=progress))
     if not refs or any(row["schema_version"] != SCHEMA_VERSION for row in refs):
         raise ValueError("no supported canonical manifests for this selection")
     doc = {"version": SCHEMA_VERSION, "league": league, "partitions": refs}
     data = encode(doc)
     checksum = sha256(data)
+    if progress:
+        progress(f"Writing and verifying manifest for {len(refs):,} partitions")
     store.put(f"manifests/{checksum}.json", data)
     return {"manifest": checksum, "partitions": len(refs), "by_dataset": dict(Counter(r["dataset"] for r in refs))}
 
@@ -71,9 +77,12 @@ def read_rows(store, ref, *, cache=None, columns=None):
         yield from batch.to_pylist()
 
 
-def export_schedule(store, league, seasons, cache=None):
+def export_schedule(store, league, seasons, cache=None, *, progress=None):
     games = {}
-    for ref in scan_manifests(store, league, seasons, {"games", "schedule"}):
+    refs = scan_manifests(store, league, seasons, {"games", "schedule"}, progress=progress)
+    for part, ref in enumerate(refs, 1):
+        if progress:
+            progress(f"Reading {ref['season']} schedule partition {part:,} ({len(games):,} unique games so far)")
         for row in read_rows(store, ref, cache=cache):
             gid = row.get("game_id")
             if not gid:
@@ -84,7 +93,7 @@ def export_schedule(store, league, seasons, cache=None):
     return sorted(games.values(), key=lambda row: (row.get("tip_utc") or "", row["game_id"]))
 
 
-def audit(store, league, season, *, schedule=(), cache=None):
+def audit(store, league, season, *, schedule=(), cache=None, progress=None):
     totals, checks, books = Counter(), Counter(), Counter()
     player_games = set()
     games, event_last, event_order = {}, {}, {}
@@ -95,7 +104,9 @@ def audit(store, league, season, *, schedule=(), cache=None):
     provider_totals = defaultdict(Counter)
     raw_seen, seen = set(), set()
     freshness = {}
-    for ref in scan_manifests(store, league, [season]):
+    for part, ref in enumerate(scan_manifests(store, league, [season], progress=progress), 1):
+        if progress:
+            progress(f"Auditing {season} partition {part:,}: {ref['dataset']} ({ref['rows']:,} indexed rows)")
         dataset = ref["dataset"]
         totals[dataset] += ref["rows"]
         provider_totals[ref["provider"]][dataset] += ref["rows"]
