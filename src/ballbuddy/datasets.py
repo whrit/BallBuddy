@@ -4,12 +4,14 @@ import asyncio
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
+import gzip
 import io
 import json
 import math
 from pathlib import Path
 import re
 from zoneinfo import ZoneInfo
+import zlib
 
 import httpx
 
@@ -341,20 +343,31 @@ def split_task(task, payload):
             for start, end in ((lo, mid - step), (mid, hi))]
 
 
-async def _fetch(url, params, headers):
+async def _fetch(url, params, headers, *, nba_stats=False):
     async with asyncio.timeout(45):
-        async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=nba_stats) as client:
             async with client.stream("GET", url, params=params, headers=headers) as response:
-                if response.headers.get("content-encoding", "identity").lower() != "identity":
-                    raise RuntimeError("provider did not honor identity response encoding")
+                encoding = response.headers.get("content-encoding", "identity").lower()
+                if encoding != "identity" and not (nba_stats and encoding == "gzip"):
+                    raise RuntimeError("provider returned an unsupported content encoding")
                 body = io.BytesIO()
-                async for chunk in response.aiter_bytes(chunk_size=65536):
+                chunks = response.aiter_raw if encoding == "gzip" else response.aiter_bytes
+                async for chunk in chunks(chunk_size=65536):
                     if body.tell() + len(chunk) > MAX_BODY_BYTES:
                         raise RuntimeError("provider response exceeds safety limit")
                     body.write(chunk)
+                if encoding == "gzip":
+                    # Bound both the transfer and the expanded JSON before journaling it.
+                    body.seek(0)
+                    with gzip.GzipFile(fileobj=body) as compressed:
+                        data = compressed.read(MAX_BODY_BYTES + 1)
+                    if len(data) > MAX_BODY_BYTES:
+                        raise RuntimeError("provider response exceeds safety limit")
+                else:
+                    data = body.getvalue()
                 quota = {key.lower(): value for key, value in response.headers.items()
                          if key.lower() == "retry-after" or key.lower().startswith(("x-requests-", "x-calllimit-", "x-ratelimit-", "ratelimit-"))}
-                return response.status_code, quota, body.getvalue()
+                return response.status_code, quota, data
 
 
 def fetch(task):
@@ -363,9 +376,13 @@ def fetch(task):
     if any(re.sub(r"[^a-z]", "", key.lower()) in {"key", "apikey", "token", "authorization"} for key in params):
         raise ValueError("credentials are not request parameters")
     headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
-    if provider == "nba" and endpoint in {NBA_SCHEDULE, NBA_PLAYS, NBA_LOGS, NBA_BOX, NBA_ADVANCED}:
+    nba_stats = provider == "nba" and endpoint in {NBA_SCHEDULE, NBA_PLAYS, NBA_LOGS, NBA_BOX, NBA_ADVANCED}
+    if nba_stats:
+        from nba_api.stats.library.http import NBAStatsHTTP
+
         origin = "https://stats.nba.com"
-        headers["Referer"] = "https://www.nba.com/"
+        headers = {**NBAStatsHTTP.headers, "Accept-Encoding": "gzip"}
+        params = sorted(params.items())
     elif provider == "nba" and (endpoint == NBA_SCOREBOARD or re.fullmatch(r"/static/json/liveData/playbyplay/playbyplay_[0-9]{10}\.json", endpoint)):
         origin = "https://cdn.nba.com"
     elif provider == "cbbd" and (endpoint in {*CBBD_LIMITS, "/plays/date", "/info"} or re.fullmatch(r"/plays/game/[0-9]+", endpoint)):
@@ -377,8 +394,8 @@ def fetch(task):
     else:
         raise ValueError("unsupported provider endpoint")
     try:
-        return asyncio.run(_fetch(origin + endpoint, params, headers))
-    except (httpx.HTTPError, TimeoutError, ValueError) as error:
+        return asyncio.run(_fetch(origin + endpoint, params, headers, nba_stats=nba_stats))
+    except (httpx.HTTPError, TimeoutError, ValueError, gzip.BadGzipFile, EOFError, zlib.error) as error:
         raise RuntimeError(f"{provider} response unavailable ({type(error).__name__})") from None
 
 

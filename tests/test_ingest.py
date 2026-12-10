@@ -111,6 +111,41 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(self.runner.work("nba",run,fetch=empty)["status"],"complete")
         self.assertEqual(self.runner.status(run)["spend"],{"calls":2,"used":30,"reserved":0})
 
+    def test_extend_zero_credit_call_cap_preserves_attempts_and_allows_recovery(self):
+        from ballbuddy.datasets import NBA_SCHEDULE
+        from ballbuddy.ingestcli import main
+
+        request = dict(task(), provider="nba", dataset="games", endpoint=NBA_SCHEDULE, params={}, credits=0)
+        run = self.submit(request)
+        shared = self.submit(request, tag="shared")
+        with self.assertRaisesRegex(ValueError, "pending owned tasks"):
+            self.runner.extend_calls(shared, 2)
+
+        def lost(_):
+            raise OSError("provider did not respond")
+
+        self.assertEqual(self.runner.work("nba", run, fetch=lost)["status"], "queued")
+        self.now += 30
+        self.assertEqual(self.runner.work("nba", run, fetch=lambda _: self.fail("cap exceeded"))["status"], "paused")
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            main(["--offline", "--quiet", "--state", self.tmp.name, "extend-calls", "--run", run, "--max-calls", "2"])
+        snapshot = json.loads(output.getvalue())
+        self.assertEqual((snapshot["max_calls"], snapshot["max_credits"], snapshot["spend"]["calls"]), (2, 0, 1))
+        with self.assertRaisesRegex(ValueError, "higher call cap"):
+            self.runner.extend_calls(run, 1)
+        self.now += 5
+        payload = b'{"leagueSchedule":{"seasonYear":"2024-25","gameDates":[]}}'
+        self.assertEqual(self.runner.work("nba", run, fetch=lambda _: (200, {}, payload))["status"], "complete")
+        self.assertEqual(self.runner.status(run)["spend"], {"calls": 2, "used": 0, "reserved": 0})
+        with self.assertRaisesRegex(ValueError, "pending owned tasks"):
+            self.runner.extend_calls(run, 3)
+
+    def test_extend_calls_rejects_metered_run(self):
+        run = self.submit(task())
+        with self.assertRaisesRegex(ValueError, "zero-credit NBA run"):
+            self.runner.extend_calls(run, 2)
+        self.assertEqual(self.runner.status(run)["max_calls"], 1)
+
     def test_expired_lease_cannot_publish(self):
         run = self.submit(task())
         old = self.runner.claim("nba",run,lease=2)

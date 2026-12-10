@@ -1,3 +1,4 @@
+import gzip
 import io
 import tempfile
 import unittest
@@ -237,6 +238,36 @@ class DatasetTests(unittest.TestCase):
             with patch.object(datasets, "MAX_BODY_BYTES", 5), self.assertRaisesRegex(RuntimeError, "safety limit"):
                 datasets.fetch(req)
             self.assertEqual(len(requests), 1)
+
+    def test_nba_stats_fetch_bounds_gzip_and_returns_original_json(self):
+        body = b'{"data":"' + b"0" * 1024 + b'"}'
+        wire = gzip.compress(body)
+        calls = []
+
+        class Client:
+            @asynccontextmanager
+            async def stream(self, method, url, *, params, headers):
+                calls.append((method, url, params, headers))
+                yield self
+
+            status_code = 200
+            headers = {"content-encoding": "gzip"}
+
+            async def aiter_raw(self, **_):
+                yield wire
+
+        @asynccontextmanager
+        async def client(**options):
+            self.assertFalse(options["follow_redirects"])
+            yield Client()
+
+        req = task("nba", "games", datasets.NBA_SCHEDULE, {"Season": "2024-25", "LeagueID": "00"})
+        with patch.object(datasets.httpx, "AsyncClient", client):
+            self.assertEqual(datasets.fetch(req), (200, {}, body))
+            with patch.object(datasets, "MAX_BODY_BYTES", len(wire)), self.assertRaisesRegex(RuntimeError, "safety limit"):
+                datasets.fetch(req)
+        self.assertEqual(len(calls), 2)
+
 
     def test_cbbd_preserves_period_clock_and_uses_schedule_game_id_when_time_tbd(self):
         schedule = [dict(game_id="5", season="2025", league="ncaa", tip_utc=None, status="final")]

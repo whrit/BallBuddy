@@ -80,6 +80,9 @@ def parser():
     for name in ("status", "resume"):
         a = sub.add_parser(name)
         a.add_argument("--run", required=True)
+    a = sub.add_parser("extend-calls", help="raise the call cap of an existing zero-credit NBA run")
+    a.add_argument("--run", required=True)
+    a.add_argument("--max-calls", type=int, required=True, help="new total attempt cap, including prior attempts")
     a = sub.add_parser("quota")
     a.add_argument("--provider", choices=["odds", "cbbd"])
     a.add_argument("--period-start")
@@ -239,6 +242,14 @@ def _run_command(args, progress):
     elif command in {"status", "resume"}:
         progress.stage("Reading run state" if command == "status" else "Rechecking resumable tasks and reading run state")
         snapshot = (runner.status if command == "status" else runner.resume)(args.run)
+        progress.log(progress.run(snapshot))
+        show(snapshot)
+    elif command == "extend-calls":
+        if league != "nba":
+            raise ValueError("call cap extension is only supported for zero-credit NBA runs")
+        progress.stage("Raising the zero-credit run call cap")
+        snapshot = runner.extend_calls(args.run, args.max_calls)
+        progress.log(f"New call cap: {snapshot['max_calls']:,} total attempts; prior attempts retained", "green")
         progress.log(progress.run(snapshot))
         show(snapshot)
     elif command == "reconcile":

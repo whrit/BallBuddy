@@ -195,17 +195,27 @@ class Ingestion:
         self.store.put(f"schedules/{schedule_sha}.json", schedule)
         run, now = plan["id"], int(self.now())
         if progress:
-            progress("D1: opening run and checking immutable caps")
+            progress("D1: opening run and checking registered caps")
         self.query("INSERT OR IGNORE INTO ingestion_runs VALUES (?,?,'preparing',?,?,?,?)",
                    (run, plan["league"], max_calls, max_credits, schedule_sha, now))
         stored = self.query("SELECT max_calls,max_credits FROM ingestion_runs WHERE id=?", (run,))[0]
         if stored != {"max_calls": max_calls, "max_credits": max_credits}:
-            raise ValueError("run already has different immutable caps")
+            raise ValueError("run is already registered with different caps")
         self._register(run, plan["tasks"], progress)
         if progress:
             progress("D1: activating run")
         self.query("UPDATE ingestion_runs SET status='active' WHERE id=? AND status='preparing'", (run,))
         return run
+
+    def extend_calls(self, run, max_calls):
+        """Raise the call cap of a zero-credit NBA run without changing its ledger."""
+        rows = self.query("""UPDATE ingestion_runs SET max_calls=?
+            WHERE id=? AND league='nba' AND status='active' AND max_credits=0 AND max_calls<?
+            AND EXISTS (SELECT 1 FROM ingestion_tasks WHERE run_id=ingestion_runs.id
+                        AND status IN ('queued','running')) RETURNING id""", (max_calls, run, max_calls))
+        if not rows:
+            raise ValueError("need an active zero-credit NBA run with pending owned tasks and a higher call cap")
+        return self.status(run)
 
     def status(self, run):
         rows = self.query("SELECT * FROM ingestion_run_progress WHERE id=?", (run,))
