@@ -11,13 +11,19 @@ def main():
     a=s.add_parser("submit");a.add_argument("--league",choices=["nba","ncaa"],required=True);a.add_argument("--dataset",required=True);a.add_argument("--events");a.add_argument("--backend",choices=["xgb","catboost","ensemble","baseline"],default="xgb");a.add_argument("--device",choices=["auto","cpu","cuda"],default="auto");a.add_argument("--regime",choices=["pregame","none","hmm","continuous","walkforward"],default="pregame")
     a=s.add_parser("worker");a.add_argument("--once",action="store_true");a.add_argument("--poll",type=int,default=15)
     s.add_parser("jobs")
+    a=s.add_parser("models");a.add_argument("--league",choices=["nba","ncaa"],default="nba")
+    a=s.add_parser("approve-model");a.add_argument("sha");a.add_argument("--league",choices=["nba","ncaa"],default="nba")
+    a=s.add_parser("download-research");a.add_argument("sha");a.add_argument("file")
     a=s.add_parser("register-prediction");a.add_argument("file");a.add_argument("--league",required=True,choices=["nba","ncaa"]);a.add_argument("--game",required=True);a.add_argument("--model-sha",required=True)
     a=s.add_parser("download");a.add_argument("sha");a.add_argument("file")
     a=s.add_parser("pack-events");a.add_argument("directory");a.add_argument("file")
     args=p.parse_args()
     if args.cmd=="pack-events":
         Path(args.file).write_text(json.dumps({f.stem:list(read_jsonl(f)) for f in Path(args.directory).glob("*.jsonl")}));return
-    if args.cmd=="init":D1().init();return
+    if args.cmd=="init":
+        from .ingest import migrate
+        from .manifest_compute import migrate_registry
+        db=D1();migrate_registry(db);migrate(db);return
     store=Store()
     if args.cmd=="archive":obj=store.archive(args.root)
     elif args.cmd=="upload":obj={"sha":store.put(Path(args.file).read_bytes(),args.kind,args.league)}
@@ -34,6 +40,18 @@ def main():
         data=json.loads(Path(args.file).read_text());store.d1.artifact(args.model_sha);id=uuid.uuid4().hex
         store.d1.query("INSERT INTO predictions VALUES (?,?,?,?,?,?)",(id,args.league,args.game,utcnow(),args.model_sha,json.dumps(data)));obj={"id":id}
     elif args.cmd=="jobs":obj=store.d1.query("SELECT * FROM jobs ORDER BY created_at DESC LIMIT 100")
+    elif args.cmd in ("models","approve-model","download-research"):
+        from .ingest_storage import CloudflareStore, _atomic_write
+        from .manifest_compute import approve, research_artifact
+        research=CloudflareStore(r2=store.r2,d1=store.d1)
+        if args.cmd=="approve-model":
+            obj=approve(research,args.league,args.sha)
+        elif args.cmd=="models":
+            obj=store.d1.query("""SELECT artifact_sha,kind,state,manifest_sha,created_at FROM research_experiments e
+                WHERE league=? AND (job_id IS NULL OR EXISTS (SELECT 1 FROM jobs j WHERE j.id=e.job_id AND j.status='complete'))
+                ORDER BY created_at DESC LIMIT 100""",(args.league,))
+        else:
+            _atomic_write(Path(args.file),research_artifact(research,args.sha));obj={"file":args.file}
     elif args.cmd=="download":Path(args.file).write_bytes(store.get(args.sha));obj={"file":args.file}
     elif args.cmd=="worker":
         from .compute import worker

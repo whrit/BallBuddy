@@ -60,10 +60,17 @@ class R2:
         self.s3=boto3.client("s3",endpoint_url=f'https://{required("CF_ACCOUNT_ID")}.r2.cloudflarestorage.com',aws_access_key_id=required("R2_ACCESS_KEY_ID"),aws_secret_access_key=required("R2_SECRET_ACCESS_KEY"),region_name="auto")
     def put(self,data,kind,league=None):
         sha=digest(data);key=f"{self.prefix}/{kind}/{sha[:2]}/{sha}"
-        self.s3.put_object(Bucket=self.bucket,Key=key,Body=data,Metadata={"sha256":sha})
+        from botocore.exceptions import ClientError
+        try:
+            self.s3.put_object(Bucket=self.bucket,Key=key,Body=data,Metadata={"sha256":sha},IfNoneMatch="*")
+        except ClientError as exc:
+            if exc.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
+                raise
+        self.get(key,sha)
         return sha,key
     def get(self,key,sha):
-        data=self.s3.get_object(Bucket=self.bucket,Key=key)["Body"].read()
+        with self.s3.get_object(Bucket=self.bucket,Key=key)["Body"] as body:
+            data=body.read()
         if digest(data)!=sha:raise RuntimeError("R2 checksum mismatch")
         return data
 
@@ -94,11 +101,16 @@ def work_once(store,device="cpu"):
             except Exception:return
     t=threading.Thread(target=renew,daemon=True);t.start()
     try:
+        actual="cpu" if job["device"]=="cpu" or device=="cpu" else "cuda"
+        if store.d1.artifact(job["dataset_sha"])["kind"]=="manifest-task-v04":
+            from .manifest_compute import run_remote
+            sha,report=run_remote(store,job,actual)
+            store.d1.finish(job,sha,report)
+            return {"job":job["id"],**report}
         games=[Game(**json.loads(line)) for line in store.get(job["dataset_sha"]).splitlines()]
         if not games or any(g.league!=job["league"] for g in games):raise ValueError("dataset league mismatch")
         from .compute import run_task
         ev=json.loads(store.get(job["events_sha"])) if job["events_sha"] else {}
-        actual="cpu" if job["device"]=="cpu" or device=="cpu" else "cuda"
         bundle=run_task(games,{k:[Event(**x) for x in v] for k,v in ev.items()},actual,job["backend"],job["regime"])
         bundle["provenance"]={"job":job["id"],"dataset_sha":job["dataset_sha"],"events_sha":job["events_sha"],"created_at":utcnow()}
         sha=store.put(pickle.dumps(bundle),"model",job["league"])
@@ -106,7 +118,8 @@ def work_once(store,device="cpu"):
         store.d1.finish(job,sha,bundle["metrics"])
         return {"job":job["id"],"model_sha":sha,"metrics":bundle["metrics"]}
     except Exception as e:
-        store.d1.finish(job,error=type(e).__name__+": "+str(e)[:350]);raise
+        store.d1.finish(job,error=type(e).__name__)
+        raise
     finally:stop.set();t.join(timeout=2)
 
 def parquet_bytes(rows):

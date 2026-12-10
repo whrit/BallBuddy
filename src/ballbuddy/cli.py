@@ -9,17 +9,20 @@ from .demo import demo_games
 def leagues(s):return ["nba","ncaa"] if s=="both" else [s]
 def dump(obj):print(json.dumps(obj,indent=2,default=str))
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--league",choices=["nba","ncaa","both"],default="both");p.add_argument("--venue",choices=["kalshi","sportsbook","draftkings","both"],default="both");p.add_argument("--root",default="data")
+    p=argparse.ArgumentParser();p.add_argument("--league",choices=["nba","ncaa","both"],default="nba");p.add_argument("--venue",choices=["kalshi","sportsbook","draftkings","both"],default="both");p.add_argument("--root",default="data")
     sub=p.add_subparsers(dest="cmd",required=True)
     a=sub.add_parser("collect-games");a.add_argument("--nba-season",default="2025-26");a.add_argument("--ncaa-season",type=int,default=2026)
     a=sub.add_parser("collect-odds");a.add_argument("--date");a.add_argument("--markets",default="h2h,spreads,totals")
     a=sub.add_parser("collect-plays");a.add_argument("--game",required=True);a.add_argument("--home-id");a.add_argument("--historical",action="store_true")
     a=sub.add_parser("replay");a.add_argument("--quotes",required=True);a.add_argument("--latency",type=float,default=0);a.add_argument("--settlement",type=int,choices=[0,1])
     a=sub.add_parser("nba-scoreboard")
-    a=sub.add_parser("kalshi-markets");a.add_argument("--series",required=True)
+    a=sub.add_parser("kalshi-markets");a.add_argument("--series",required=True);a.add_argument("--historical",action="store_true")
     a=sub.add_parser("kalshi-book");a.add_argument("--ticker",required=True)
     a=sub.add_parser("kalshi-trades");a.add_argument("--ticker",required=True);a.add_argument("--historical",action="store_true")
     a=sub.add_parser("kalshi-ws");a.add_argument("--ticker",nargs="+",required=True);a.add_argument("--seconds",type=int,default=60)
+    sub.add_parser("kalshi-cutoff")
+    a=sub.add_parser("kalshi-candles");a.add_argument("--ticker",required=True);a.add_argument("--start-ts",type=int,required=True);a.add_argument("--end-ts",type=int,required=True);a.add_argument("--period",type=int,choices=[1,60,1440],default=1)
+    p.add_argument("--cloud-capture",action="store_true",help="archive Kalshi read-only captures directly to R2/D1")
     a=sub.add_parser("poll-plays");a.add_argument("--game",required=True);a.add_argument("--interval",type=float,default=15);a.add_argument("--count",type=int,default=10)
     for name in ("train","train-live","demo"):
         a=sub.add_parser(name);a.add_argument("--device",choices=["auto","cpu","cuda"],default="auto");a.add_argument("--backend",choices=["xgb","catboost","ensemble","baseline"],default="xgb")
@@ -33,6 +36,7 @@ def main():
     args=p.parse_args();root=Path(args.root);r=Recorder(root/"raw");ls=leagues(args.league)
     if args.cmd.startswith("kalshi-") and args.venue not in ("kalshi","both"):p.error("Kalshi disabled by venue")
     if args.cmd=="collect-odds":
+        if args.date:p.error("historical odds require ballbuddy-ingest plan/apply and explicit budget approval")
         if args.venue=="kalshi":p.error("sportsbook collection disabled by venue")
         from .quotes import normalize_odds
         from .providers import utcnow
@@ -67,10 +71,24 @@ def main():
         if args.venue not in ("kalshi","both"):p.error("replay needs Kalshi venue")
         dump(replay(read_jsonl(args.quotes),latency_seconds=args.latency,settlement=args.settlement))
     elif args.cmd=="nba-scoreboard":dump(NBA(r).scoreboard())
-    elif args.cmd=="kalshi-markets":dump(list(Kalshi(r).markets(args.series)))
-    elif args.cmd=="kalshi-book":dump(Kalshi(r).book(args.ticker))
-    elif args.cmd=="kalshi-trades":dump(list(Kalshi(r).trades(args.ticker,args.historical)))
-    elif args.cmd=="kalshi-ws":asyncio.run(record_ws(r,args.ticker,args.seconds))
+    elif args.cmd.startswith("kalshi-"):
+        if args.cloud_capture:
+            from .ingest_storage import CloudflareStore
+            from .market_archive import MarketArchive
+            store=CloudflareStore()
+            # Fail before reaching the provider if the catalog has not been migrated.
+            store.d1.query("SELECT sha FROM market_captures LIMIT 0")
+            r=MarketArchive(store)
+        try:
+            kalshi=Kalshi(r)
+            if args.cmd=="kalshi-markets":dump(list(kalshi.markets(args.series,historical=args.historical)))
+            elif args.cmd=="kalshi-book":dump(kalshi.book(args.ticker))
+            elif args.cmd=="kalshi-trades":dump(list(kalshi.trades(args.ticker,args.historical)))
+            elif args.cmd=="kalshi-cutoff":dump(kalshi.historical_cutoff())
+            elif args.cmd=="kalshi-candles":dump(kalshi.historical_candles(args.ticker,args.start_ts,args.end_ts,args.period))
+            else:asyncio.run(record_ws(r,args.ticker,args.seconds))
+        finally:
+            if args.cloud_capture:r.flush()
     elif args.cmd in ("train","train-live","demo"):
         for league in ls:
             path=root/league;path.mkdir(parents=True,exist_ok=True)

@@ -95,17 +95,25 @@ class NBA:
 class Kalshi(REST):
     def __init__(self, recorder):
         super().__init__(os.getenv("KALSHI_REST","https://external-api.kalshi.com/trade-api/v2"),recorder,"kalshi")
-    def markets(self, series, status="open"):
+    def markets(self, series, status="open", *, historical=False):
         cursor=None
         while True:
             params={"series_ticker":series,"limit":1000}
-            if status: params["status"]=status
+            if status and not historical: params["status"]=status
             if cursor: params["cursor"]=cursor
-            result=self.get("markets",params)
+            result=self.get("historical/markets" if historical else "markets",params)
             yield from result.get("markets",[])
             cursor=result.get("cursor")
             if not cursor: break
     def book(self,ticker): return self.get(f"markets/{ticker}/orderbook")
+    def historical_cutoff(self): return self.get("historical/cutoff")
+    def historical_candles(self,ticker,start,end,period):
+        import re
+
+        if not re.fullmatch(r"[A-Z0-9_-]+",ticker) or period not in (1,60,1440) or end<start or end-start>period*60*5000:
+            raise ValueError("invalid ticker, range or candlestick interval")
+        return self.get(f"historical/markets/{ticker}/candlesticks",
+                        dict(start_ts=start,end_ts=end,period_interval=period))
     def trades(self,ticker,historical=False):
         cursor=None
         while True:

@@ -1,5 +1,7 @@
 # BallBuddy v0.2 system architecture
 
+For v0.4 R2-first ingestion, manifests, budgets and compute, see [RUNBOOK_04.md](RUNBOOK_04.md). The architecture below describes the supported legacy JSONL workflow.
+
 Provider capture -> raw JSONL -> normalize -> canonical game/event/quote stores -> R2 immutable snapshots and Parquet -> D1 registry and training job requests -> Cloudflare CPU container or external NVIDIA worker -> trained model bundles in R2 -> approved download -> pregame/live pricing and dashboard.
 
 Market capture -> fixed-point Kalshi book reconstruction -> quote timeline -> depth/latency-aware paper replay; approved event/market mappings separately control comparability. Production execution is isolated behind explicit per-order confirmation, exposure checks and audit. No automated sportsbook betting.

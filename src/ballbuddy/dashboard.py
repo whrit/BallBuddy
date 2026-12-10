@@ -31,7 +31,10 @@ with st.sidebar:
     trust=st.checkbox("Trust models from this directory")
     st.caption("Cloud credentials are read from the environment, never entered in this UI.")
 leagues=["nba","ncaa"] if league=="both" else [league]
-tabs=st.tabs(["Overview","Pregame pricing","Live game","Markets","Research lab","Cloud / Models","Execution audit"])
+tabs=st.tabs(["Overview","Pregame pricing","Live game","Markets","Research lab","Cloud / Models","Execution audit","Data & Models v0.4"])
+with tabs[7]:
+    from ballbuddy.dashboard_v04 import render
+    render(root,leagues)
 def load_model(lg,name):
     path=root/lg/name
     if not trust or not path.exists():return None

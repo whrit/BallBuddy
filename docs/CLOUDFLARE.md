@@ -1,5 +1,7 @@
 # Cloudflare-first data, model and training architecture
 
+The [v0.4 runbook](RUNBOOK_04.md) supersedes the older installation, capture and job flow described below. For new installs against existing resources, start there.
+
 ## Design
 - R2: immutable raw snapshots, canonical JSONL training datasets, Parquet analytics exports, pickled model bundles, checksums, prediction archives. Store credentials outside source. Do not trust unverified pickles.
 - D1: metadata/registry, training jobs with atomic leases, prediction records. No bulk training matrix in D1.

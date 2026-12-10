@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "ballbuddy"
-version = "0.3.0"
+version = "0.4.0"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "numpy>=1.26,<3",
@@ -27,5 +27,6 @@ ballbuddy-discover = "ballbuddy.discovery:main"
 ballbuddy-signals = "ballbuddy.signals:main"
 ballbuddy-autotrade = "ballbuddy.autotrade:main"
 ballbuddy-execution = "ballbuddy.tradecli:main"
+ballbuddy-ingest = "ballbuddy.ingestcli:main"
 [tool.setuptools.packages.find]
 where = ["src"]

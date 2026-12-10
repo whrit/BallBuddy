@@ -5,4 +5,5 @@ artifacts
 *.pem
 __pycache__
 .git
-.env.compute
+.env.*
+*.key

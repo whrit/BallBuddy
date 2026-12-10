@@ -1,10 +1,12 @@
 # Confirm driver/CUDA compatibility with installed XGBoost version
 FROM nvidia/cuda:12.9.1-runtime-ubuntu24.04
+COPY --from=ghcr.io/astral-sh/uv:0.9.15 /uv /bin/uv
 RUN apt-get update && apt-get install -y python3 python3-venv && rm -rf /var/lib/apt/lists/*
-RUN python3 -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" PYTHON_DOTENV_DISABLED=1 BALLBUDDY_LOCKFILE=/app/uv.lock
+ARG BALLBUDDY_CODE_COMMIT
+ENV BALLBUDDY_CODE_COMMIT=$BALLBUDDY_CODE_COMMIT
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml uv.lock .python-version README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir '.[research]'
+RUN uv sync --locked --extra research --no-editable
 ENTRYPOINT ["ballbuddy-cloud","worker"]

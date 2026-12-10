@@ -1,0 +1,21 @@
+[Unit]
+Description=BallBuddy NBA ingestion worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ballbuddy
+WorkingDirectory=/opt/ballbuddy
+Environment=PYTHON_DOTENV_DISABLED=1
+EnvironmentFile=/etc/ballbuddy/ingest.env
+ExecStart=/opt/ballbuddy/.venv/bin/ballbuddy-ingest worker --role ingestion
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

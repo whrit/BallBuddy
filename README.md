@@ -1,21 +1,21 @@
-# BallBuddy v0.2.0 — NBA / NCAA basketball research platform
+# BallBuddy v0.4 — NBA-first basketball research
 
-A Python, paper-first foundation for pregame and live probabilistic basketball modeling, sportsbook quote research and Kalshi market-data capture/replay. This release includes working local research code, not a validated profitable strategy or unattended live betting bot.
+BallBuddy collects timestamped games, player stats, play-by-play and sportsbook quotes into private Cloudflare R2 and tracks verified manifests and budgets in D1. It supports pregame and live research, an optional NVIDIA training worker, and local CPU inference. NCAA acquisition is opt-in. No orders are placed by ingestion, compute, the dashboard, or paper replay.
 
-## Quick start (macOS/Linux; Python 3.11–3.13)
+Start with the [v0.4 runbook](docs/RUNBOOK_04.md), [implementation ledger](docs/IMPLEMENTATION_04.md), and [provider contracts](docs/API_REFERENCES.md). Historical odds require a sealed plan and explicit credit approval. No credentials are needed to run the offline fixture pipeline.
+
+## Quick start (macOS/Linux; Python 3.12)
 ```bash
-uv venv --python 3.12
-source .venv/bin/activate
-uv pip install -e '.[research]'
-# Or python -m pip install -e '.[research]'
-ballbuddy --league both --venue both demo --device auto
-python -m unittest discover -s tests -v
+uv sync --locked --extra research
+uv run ballbuddy-ingest estimate --seasons 3 --active-days 180 --snapshots-per-day 2
+OMP_NUM_THREADS=1 uv run --locked --extra research python -m unittest discover -s tests -v
+uv run streamlit run src/ballbuddy/dashboard.py --server.address 127.0.0.1
 ```
 The demo uses synthetic games, not historical outcomes. It saves separate demo artifacts. On your Apple Silicon MacBook, CPU is the automatic choice; CUDA is for an NVIDIA-equipped Linux/Windows host, not MPS. To use a deliberately dependency-light baseline, run demo with --backend baseline. XGBoost is the intended default; CatBoost is optional. The HMM, Kalman filter and NumPy score simulation remain CPU-based. Models are serialized with pickle: load only locally generated trusted artifacts.
 
 ## Configuration
 Global flags go **before** the subcommand:
-- --league nba | ncaa | both (default both; NCAA means men's D-I)
+- --league nba | ncaa | both (default NBA; NCAA means men's D-I; v0.4 ingestion accepts one league per run)
 - --venue kalshi | sportsbook | draftkings | both (default both)
 - --root data (raw snapshots, canonical files and model artifacts)
 - --device auto | cpu | cuda (on training commands); GPU failure falls back to CPU and reports selected device.
@@ -23,8 +23,8 @@ Global flags go **before** the subcommand:
 - --regime none | hmm | continuous (live training/prediction)
 No credentials needed for demo, tests, or offline replay. Real-money order submission is isolated in the guarded execution CLI, disabled by default. Venue switches control collectors and research workflow, not access restrictions.
 
-## Collect and train pregame
-Set keys in shell environment; .env.example is a template, not automatically loaded.
+## Legacy local research commands
+For new data and training, use the runbook above. These v0.3-compatible commands still use local JSONL and trusted local models. Export keys or use `.env`; existing environment variables are never overwritten. Set `BALLBUDDY_ENV_FILE` before startup to select a role-specific file.
 ```bash
 export ODDS_API_KEY='...'
 export CBBD_API_KEY='...'
@@ -40,7 +40,6 @@ Home and away IDs are provider-native numeric IDs; use raw games snapshots to re
 ```bash
 ballbuddy --league both --venue sportsbook collect-odds
 ballbuddy --league nba --venue draftkings collect-odds
-ballbuddy --league ncaa --venue sportsbook collect-odds --date 2025-03-01T18:00:00Z
 ballbuddy --venue kalshi kalshi-markets --series SERIES_FROM_EXCHANGE
 ballbuddy --venue kalshi kalshi-book --ticker MARKET_TICKER
 ballbuddy --venue kalshi kalshi-trades --ticker MARKET_TICKER --historical
@@ -48,7 +47,7 @@ export KALSHI_API_KEY_ID='...'
 export KALSHI_PRIVATE_KEY_PATH='/path/to/private-key.pem'
 ballbuddy --venue kalshi kalshi-ws --ticker MARKET_TICKER --seconds 120
 ```
-Historical Odds API snapshots are paid; review quota headers recorded in raw metadata. Kalshi market identifiers must come from market discovery. Prefer demo credentials and matching demo URLs for connectivity tests. Record-only WS captures snapshots, deltas, trades and connection events. An isolated execution CLI implements authenticated V2 orders; collectors never place orders. Never commit API keys or PEM files.
+Historical Odds API snapshots are paid and use `ballbuddy-ingest plan/apply`, not `collect-odds --date`. Kalshi market identifiers must come from discovery. Prefer demo credentials and matching demo URLs for connectivity tests. Record-only WS captures snapshots, deltas, trades and connection events; pass `--cloud-capture` to archive directly to R2/D1. Never commit API keys or PEM files.
 
 ## Pregame-to-live
 ```bash
@@ -80,8 +79,8 @@ The dashboard reads local game, model, prediction and quote records; JSON export
 - docs/HANDOFF.md — dev agent instructions, acceptance criteria, known gaps
 - docs/VALIDATION.md — what was actually run
 
-## v0.2 additions (read first)
-See **docs/RELEASE_02.md**, **docs/CLOUDFLARE.md**, **docs/EXECUTION.md**, **docs/HANDOFF_02.md** for current behavior and deployment. These supersede any v0.1 roadmap notes. Full project is not yet production-validated.
+## Legacy release notes
+See **docs/RELEASE_02.md**, **docs/CLOUDFLARE.md**, **docs/EXECUTION.md**, **docs/HANDOFF_02.md** for older behavior. The v0.4 runbook supersedes older setup and data collection instructions.
 - Cloud: ballbuddy-cloud init / archive / upload / parquet / submit / jobs / worker / download / register-prediction. Use Cloudflare Containers for CPU or external NVIDIA driver-backed GPU workers; R2/D1 for both.
 - Execution: ballbuddy-execution defaults to paper, supports demo plus explicitly guarded operator-confirmed production V2 IOC order submit/cancel/read. No autonomous strategy execution or automated sportsbook placement. See EXECUTION.md.
 - Dashboard: streamlit run src/ballbuddy/dashboard.py; modes, pregame/live score distributions, quote charts, experiment metrics, cloud catalog, execution audit.
