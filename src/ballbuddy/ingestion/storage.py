@@ -1,4 +1,5 @@
 """Cloud ingestion storage and an explicit SQLite/filesystem fixture backend."""
+
 import fcntl
 import hashlib
 import json
@@ -14,7 +15,9 @@ def sha256(data):
 
 
 def encode(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode()
 
 
 class SQLite:
@@ -29,7 +32,7 @@ class SQLite:
 
 class CloudflareStore:
     def __init__(self, *, r2=None, d1=None):
-        from .cloud import R2, D1
+        from ..cloud import R2, D1
 
         self.r2 = r2 if r2 is not None else R2()
         self.d1 = d1 if d1 is not None else D1()
@@ -38,8 +41,13 @@ class CloudflareStore:
         from botocore.exceptions import ClientError
 
         try:
-            self.r2.s3.put_object(Bucket=self.r2.bucket, Key=f"{self.r2.prefix}/{key}",
-                                  Body=data, Metadata={"sha256": sha256(data)}, IfNoneMatch="*")
+            self.r2.s3.put_object(
+                Bucket=self.r2.bucket,
+                Key=f"{self.r2.prefix}/{key}",
+                Body=data,
+                Metadata={"sha256": sha256(data)},
+                IfNoneMatch="*",
+            )
         except ClientError as exc:
             if exc.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
                 raise
@@ -50,7 +58,9 @@ class CloudflareStore:
         from botocore.exceptions import ClientError
 
         try:
-            obj = self.r2.s3.get_object(Bucket=self.r2.bucket, Key=f"{self.r2.prefix}/{key}")
+            obj = self.r2.s3.get_object(
+                Bucket=self.r2.bucket, Key=f"{self.r2.prefix}/{key}"
+            )
         except ClientError as exc:
             if exc.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
                 return None
@@ -91,7 +101,10 @@ class LocalStore:
         self.d1 = SQLite(self.root / "metadata.sqlite")
 
     def _path(self, key):
-        if not re.fullmatch(r"[a-zA-Z0-9_=.-]+(?:/[a-zA-Z0-9_=.-]+)*", key) or {".", ".."} & set(key.split("/")):
+        if not re.fullmatch(r"[a-zA-Z0-9_=.-]+(?:/[a-zA-Z0-9_=.-]+)*", key) or {
+            ".",
+            "..",
+        } & set(key.split("/")):
             raise ValueError("invalid object key")
         return self.root / "objects" / key
 
@@ -107,13 +120,16 @@ class LocalStore:
             checksum, data = self._path(key).read_bytes().split(b"\n", 1)
         except FileNotFoundError:
             return None
-        if sha256(data).encode() != checksum or (expected is not None and checksum != expected.encode()):
+        if sha256(data).encode() != checksum or (
+            expected is not None and checksum != expected.encode()
+        ):
             raise IOError("object checksum mismatch")
         return data
 
 
 class VerifiedCache:
     """Cache only fetched/verified data; the lock bounds aggregate writes across readers."""
+
     def __init__(self, directory, cap=2 * 1024**3):
         if cap < 0:
             raise ValueError("negative cache cap")
@@ -145,8 +161,13 @@ class VerifiedCache:
         return data
 
     def _evict(self, incoming):
-        entries = [(p.stat(), p) for p in self.root.iterdir()
-                   if re.fullmatch(r"[0-9a-f]{64}\.blob", p.name) and p.is_file() and not p.is_symlink()]
+        entries = [
+            (p.stat(), p)
+            for p in self.root.iterdir()
+            if re.fullmatch(r"[0-9a-f]{64}\.blob", p.name)
+            and p.is_file()
+            and not p.is_symlink()
+        ]
         size = sum(stat.st_size for stat, _ in entries)
         for stat, path in sorted(entries, key=lambda entry: entry[0].st_mtime_ns):
             if size + incoming <= self.cap:

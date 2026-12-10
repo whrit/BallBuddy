@@ -1,4 +1,5 @@
 """Operator feedback; stdout stays available for JSON and shell pipelines."""
+
 from collections import Counter
 from datetime import datetime, timezone
 from time import monotonic
@@ -24,9 +25,17 @@ class IngestProgress:
         self.started = monotonic()
         self.next_log = self.started + 5
         self.spinner = Spinner("dots", Text(message))
-        self.live = (Live(self.spinner, console=self.console, transient=True,
-                          redirect_stdout=False, redirect_stderr=False)
-                     if not quiet and self.console.is_terminal else None)
+        self.live = (
+            Live(
+                self.spinner,
+                console=self.console,
+                transient=True,
+                redirect_stdout=False,
+                redirect_stderr=False,
+            )
+            if not quiet and self.console.is_terminal
+            else None
+        )
         self.quiet = quiet
 
     def __enter__(self):
@@ -42,7 +51,11 @@ class IngestProgress:
     def log(self, message, style=None):
         if not self.quiet:
             stamp = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
-            self.console.print(Text(f"{stamp}  ", style="dim"), Text(message, style=style or ""), sep="")
+            self.console.print(
+                Text(f"{stamp}  ", style="dim"),
+                Text(message, style=style or ""),
+                sep="",
+            )
 
     def stage(self, message):
         self.message = message
@@ -62,13 +75,28 @@ class IngestProgress:
         for row in snapshot["tasks"]:
             if row["error_code"]:
                 errors[row["error_code"]] += row["tasks"]
-        counts_line = ", ".join(f"{counts[s]:,} {s}" for s in ("complete", "running", "queued", "split", "failed", "uncertain"))
+        counts_line = ", ".join(
+            f"{counts[s]:,} {s}"
+            for s in ("complete", "running", "queued", "split", "failed", "uncertain")
+        )
         if errors:
-            counts_line += " · " + ", ".join(f"{code}: {count:,}" for code, count in sorted(errors.items()))
-        budget_line = (f"{spend['calls']:,}/{snapshot['max_calls']:,} attempts recorded; "
-                       f"{spend['used']:,} used + {spend['reserved']:,} reserved / {snapshot['max_credits']:,} credits (owning run)")
+            counts_line += " · " + ", ".join(
+                f"{code}: {count:,}" for code, count in sorted(errors.items())
+            )
+        budget_line = (
+            f"{spend['calls']:,}/{snapshot['max_calls']:,} attempts recorded; "
+            f"{spend['used']:,} used + {spend['reserved']:,} reserved / {snapshot['max_credits']:,} credits (owning run)"
+        )
         title = f"Run {snapshot['id'][:12]}: {snapshot['status']} · {finished:,}/{total:,} tasks finished"
         if self.live:
-            self.live.update(Group(Text(title, style="bold"), ProgressBar(total=total or None, completed=finished, width=28),
-                                   Text("\n" + counts_line), Text(budget_line, style="dim"), self.spinner), refresh=True)
+            self.live.update(
+                Group(
+                    Text(title, style="bold"),
+                    ProgressBar(total=total or None, completed=finished, width=28),
+                    Text("\n" + counts_line),
+                    Text(budget_line, style="dim"),
+                    self.spinner,
+                ),
+                refresh=True,
+            )
         return f"{title} ({counts_line}); {budget_line}"
