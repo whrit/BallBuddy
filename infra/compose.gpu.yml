@@ -1,0 +1,16 @@
+services:
+  trainer:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.cuda
+    env_file: ../.env.compute
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    security_opt:
+      - no-new-privileges:true

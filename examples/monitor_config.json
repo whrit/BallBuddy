@@ -1,0 +1,4 @@
+[
+  {"league":"nba","game_id":"REPLACE_WITH_GAME_ID","home":"1610612738","away":"1610612752","regime":"none","spread":-3.5,"total":220.5},
+  {"league":"ncaa","game_id":"REPLACE_WITH_CBBD_ID","home":"REPLACE_HOME_ID","away":"REPLACE_AWAY_ID","regime":"none","spread":-3.5,"total":145.5}
+]

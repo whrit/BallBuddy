@@ -1,0 +1,24 @@
+{
+  "cash": 100.95,
+  "open_quantity": 0,
+  "fills": 2,
+  "max_marked_drawdown": 0.37999999999999545,
+  "realized_pnl": 0.9500000000000028,
+  "ledger": [
+    {
+      "time": "2026-01-01T12:00:00Z",
+      "side": "buy",
+      "qty": 10,
+      "price": 0.51,
+      "fee": 0.18
+    },
+    {
+      "time": "2026-01-01T12:00:30Z",
+      "side": "sell",
+      "qty": 10,
+      "price": 0.64,
+      "fee": 0.17
+    }
+  ],
+  "note": "Hypothetical IOC top-of-book fills; no queue priority or live order guarantee."
+}

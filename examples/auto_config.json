@@ -1,0 +1,11 @@
+{
+  "armed_until": "2000-01-01T00:00:00Z",
+  "dedicated_account_confirmed": false,
+  "approved_models": [],
+  "approved_tickers": [],
+  "lifetime_gross_limit": 20,
+  "max_contracts": 1,
+  "min_edge": 0.08,
+  "max_signal_age": 30,
+  "max_spread": 0.08
+}

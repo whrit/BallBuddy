@@ -1,0 +1,14 @@
+[Unit]
+Description=BallBuddy unattended execution supervisor
+After=network-online.target
+[Service]
+Type=simple
+User=courtalpha
+WorkingDirectory=/opt/courtalpha
+EnvironmentFile=/etc/courtalpha/execution.env
+ExecStart=/opt/courtalpha/.venv/bin/courtalpha-autotrade --config /etc/courtalpha/auto.json --signals /var/lib/courtalpha/signals.json --mapping /var/lib/courtalpha/mappings.json --root /var/lib/courtalpha
+Restart=no
+NoNewPrivileges=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target

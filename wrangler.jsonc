@@ -1,0 +1,12 @@
+{
+  "name": "courtalpha-training",
+  "main": "infra/cloudflare-worker.js",
+  "compatibility_date": "2026-12-09",
+  "containers": [{
+    "class_name": "Trainer",
+    "scheduling_policy": "durable_object",
+    "images": {"base": {"dockerfile": "./Dockerfile"}}
+  }],
+  "durable_objects": {"bindings":[{"name":"TRAINER","class_name":"Trainer"}]},
+  "exports": {"Trainer":{"type":"durable-object","storage":"sqlite"}}
+}

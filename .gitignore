@@ -1,0 +1,8 @@
+.env
+*.pem
+.venv/
+__pycache__/
+*.egg-info/
+data/
+artifacts/
+.env.compute

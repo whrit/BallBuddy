@@ -1,0 +1,24 @@
+test_clock (test_core.Tests.test_clock) ... ok
+test_continuous (test_core.Tests.test_continuous) ... ok
+test_live_train (test_core.Tests.test_live_train) ... ok
+test_market (test_core.Tests.test_market) ... ok
+test_no_leakage (test_core.Tests.test_no_leakage) ... ok
+test_price (test_core.Tests.test_price) ... ok
+test_training (test_core.Tests.test_training) ... ok
+test_nba (test_providers.ProviderTests.test_nba) ... ok
+test_ncaa (test_providers.ProviderTests.test_ncaa) ... ok
+test_odds_normalization (test_providers.ProviderTests.test_odds_normalization) ... ok
+test_replay (test_providers.ProviderTests.test_replay) ... ok
+test_books (test_v2.TestsV2.test_books) ... ok
+test_cloud_local_sql (test_v2.TestsV2.test_cloud_local_sql) ... ok
+test_demo_mock_request (test_v2.TestsV2.test_demo_mock_request) ... ok
+test_execution_paper (test_v2.TestsV2.test_execution_paper) ... ok
+test_matching (test_v2.TestsV2.test_matching) ... ok
+test_production_gate (test_v2.TestsV2.test_production_gate) ... ok
+test_simulation (test_v2.TestsV2.test_simulation) ... ok
+test_walkforward (test_v2.TestsV2.test_walkforward) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 2.496s
+
+OK

@@ -1,0 +1,90 @@
+{
+  "league": "nba",
+  "artifact": "/tmp/courtalpha-v2-demo/nba/demo.pkl",
+  "metrics": {
+    "games": 240,
+    "brier": 0.17114881759259676,
+    "log_loss": 0.5213263377684173,
+    "margin_mae": 13.345072685527182,
+    "total_mae": 12.242689735683006,
+    "devices": [
+      "cpu-baseline",
+      "cpu-baseline"
+    ]
+  }
+}
+{
+  "home_win": 0.3933,
+  "away_win": 0.6067,
+  "expected_home": 106.1621,
+  "expected_away": 109.8061,
+  "expected_margin": -3.644,
+  "expected_total": 215.9682,
+  "home_spread": {
+    "line": 0.0,
+    "yes": 0.3933,
+    "no": 0.6067,
+    "push": 0.0
+  },
+  "over_total": {
+    "line": 220,
+    "yes": 0.3979,
+    "no": 0.5735,
+    "push": 0.0286
+  },
+  "margin_quantiles": [
+    -30.0,
+    -4.0,
+    23.0
+  ],
+  "total_quantiles": [
+    192.0,
+    216.0,
+    241.0
+  ]
+}
+{
+  "league": "ncaa",
+  "artifact": "/tmp/courtalpha-v2-demo/ncaa/demo.pkl",
+  "metrics": {
+    "games": 240,
+    "brier": 0.1794487763888889,
+    "log_loss": 0.5392112098423519,
+    "margin_mae": 13.948420650641143,
+    "total_mae": 12.568336691768202,
+    "devices": [
+      "cpu-baseline",
+      "cpu-baseline"
+    ]
+  }
+}
+{
+  "home_win": 0.4764,
+  "away_win": 0.5236,
+  "expected_home": 64.5376,
+  "expected_away": 65.5831,
+  "expected_margin": -1.0455,
+  "expected_total": 130.1207,
+  "home_spread": {
+    "line": 0.0,
+    "yes": 0.4764,
+    "no": 0.5236,
+    "push": 0.0
+  },
+  "over_total": {
+    "line": 145,
+    "yes": 0.1302,
+    "no": 0.8482,
+    "push": 0.0216
+  },
+  "margin_quantiles": [
+    -28.0,
+    -1.0,
+    26.0
+  ],
+  "total_quantiles": [
+    106.0,
+    130.0,
+    153.0
+  ]
+}

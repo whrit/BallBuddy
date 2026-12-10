@@ -1,0 +1,8 @@
+.venv
+data
+artifacts
+.env
+*.pem
+__pycache__
+.git
+.env.compute
