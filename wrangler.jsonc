@@ -1,5 +1,5 @@
 {
-  "name": "courtalpha-training",
+  "name": "ballbuddy-training",
   "main": "infra/cloudflare-worker.js",
   "compatibility_date": "2026-12-09",
   "containers": [{

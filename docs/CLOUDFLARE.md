@@ -7,21 +7,21 @@
 - Local scratch: temporary collection/cache, not canonical once uploaded and verified. Archive raw files only after they're closed for stable snapshots. No automatic deletion; add lifecycle after verified readback. Parquet conversion uses in-memory data; very large partitions require streaming conversion.
 
 ## Setup
-Create R2 bucket courtalpha and D1 database courtalpha-metadata with Cloudflare UI or Wrangler:
+Create R2 bucket ballbuddy and D1 database ballbuddy-metadata with Cloudflare UI or Wrangler:
 ```bash
-npx wrangler r2 bucket create courtalpha
-npx wrangler d1 create courtalpha-metadata
+npx wrangler r2 bucket create ballbuddy
+npx wrangler d1 create ballbuddy-metadata
 ```
-Generate scoped R2 access key for this bucket, D1 API token with D1 Write on the account, export CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_D1_TOKEN, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_PREFIX=courtalpha. See .env.example. Never share tokens with another agent in chat.
+Generate scoped R2 access key for this bucket, D1 API token with D1 Write on the account, export CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_D1_TOKEN, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_PREFIX=ballbuddy. See .env.example. Never share tokens with another agent in chat.
 ```bash
-courtalpha-cloud init
-courtalpha-cloud archive --root data/raw
-courtalpha-cloud upload data/nba/games.jsonl --league nba
-courtalpha-cloud parquet data/nba/games.jsonl --league nba
-courtalpha-cloud submit --league nba --dataset FROM_UPLOAD_SHA --device auto --backend xgb
-courtalpha-cloud jobs
+ballbuddy-cloud init
+ballbuddy-cloud archive --root data/raw
+ballbuddy-cloud upload data/nba/games.jsonl --league nba
+ballbuddy-cloud parquet data/nba/games.jsonl --league nba
+ballbuddy-cloud submit --league nba --dataset FROM_UPLOAD_SHA --device auto --backend xgb
+ballbuddy-cloud jobs
 ```
-For live jobs package events using courtalpha-cloud pack-events data/nba/events events.json, upload events.json --kind events --league nba, then submit with --events EVENTS_SHA --regime hmm. Results are stored by checksum. Retrieve approved model SHA with courtalpha-cloud download SHA data/nba/pregame.pkl. For live models download to corresponding live_REGIME.pkl. Manually approve promotion only after evaluating test metrics; no automatic production promotion.
+For live jobs package events using ballbuddy-cloud pack-events data/nba/events events.json, upload events.json --kind events --league nba, then submit with --events EVENTS_SHA --regime hmm. Results are stored by checksum. Retrieve approved model SHA with ballbuddy-cloud download SHA data/nba/pregame.pkl. For live models download to corresponding live_REGIME.pkl. Manually approve promotion only after evaluating test metrics; no automatic production promotion.
 
 ## CPU training fully in Cloudflare
 Template wrangler.jsonc, Dockerfile and infra/cloudflare-worker.js use current durable-object container scheduling. Deploy only after authorizing paid account usage.
@@ -44,10 +44,10 @@ Worker returns 202 when the CPU worker accepts the trigger, not a trained model;
 ## External CUDA compute
 On your NVIDIA provider/host:
 ```bash
-docker build -f infra/Dockerfile.cuda -t courtalpha-gpu .
-docker run --rm --gpus all --env-file /secure/courtalpha.env courtalpha-gpu --once
+docker build -f infra/Dockerfile.cuda -t ballbuddy-gpu .
+docker run --rm --gpus all --env-file /secure/ballbuddy.env ballbuddy-gpu --once
 ```
-CPU portable version: docker build -f infra/Dockerfile -t courtalpha-cpu . ; docker run --rm --env-file /secure/courtalpha.env courtalpha-cpu --once
+CPU portable version: docker build -f infra/Dockerfile -t ballbuddy-cpu . ; docker run --rm --env-file /secure/ballbuddy.env ballbuddy-cpu --once
 The D1 job decides device auto/cpu/cuda; automatic fallback applies. Only run one worker pool for CUDA-specific jobs (currently claims first queued job, regardless of capability). Use separate D1 queues/databases for dedicated pools if needed. CUDA image tag and driver must be verified against resolved XGBoost build; current upstream CUDA >=12.9 doc. On M3 Pro, CPU. R2/D1 remain canonical regardless of compute.
 
 ## References
@@ -61,4 +61,4 @@ The D1 job decides device auto/cpu/cuda; automatic fallback applies. Only run on
 - Arrow: https://arrow.apache.org/docs/python/
 - DuckDB: https://duckdb.org/docs/stable/
 
-Query a verified Parquet artifact with DuckDB: courtalpha-cloud query PARQUET_SHA --sql "SELECT league, count(*) FROM dataset GROUP BY league". This materializes the object in a temporary directory, checksum-verifies it, then cleans up. Only trusted operator SQL, not a publicly exposed query service. Large partition streaming and direct S3 scans remain future optimizations.
+Query a verified Parquet artifact with DuckDB: ballbuddy-cloud query PARQUET_SHA --sql "SELECT league, count(*) FROM dataset GROUP BY league". This materializes the object in a temporary directory, checksum-verifies it, then cleans up. Only trusted operator SQL, not a publicly exposed query service. Large partition streaming and direct S3 scans remain future optimizations.

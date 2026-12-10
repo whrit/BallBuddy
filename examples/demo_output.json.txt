@@ -1,6 +1,6 @@
 {
   "league": "nba",
-  "artifact": "/tmp/courtalpha-v2-demo/nba/demo.pkl",
+  "artifact": "/tmp/ballbuddy-v2-demo/nba/demo.pkl",
   "metrics": {
     "games": 240,
     "brier": 0.17114881759259676,
@@ -45,7 +45,7 @@
 }
 {
   "league": "ncaa",
-  "artifact": "/tmp/courtalpha-v2-demo/ncaa/demo.pkl",
+  "artifact": "/tmp/ballbuddy-v2-demo/ncaa/demo.pkl",
   "metrics": {
     "games": 240,
     "brier": 0.1794487763888889,

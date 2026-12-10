@@ -23,7 +23,7 @@ class Gate:
         if not isinstance(count,int) or not 1<=count<=1000 or side not in ("bid","ask") or not Decimal(0)<price<Decimal(1):raise ValueError("invalid order")
         # Reserve full possible loss for YES bid or YES ask (NO exposure), plus max fee buffer.
         amount=float(count*(price if side=="bid" else 1-price))+fee(float(price),count)+.02
-        max_order=float(os.getenv("COURTALPHA_MAX_ORDER_DOLLARS","10"));max_day=float(os.getenv("COURTALPHA_MAX_DAY_DOLLARS","30"))
+        max_order=float(os.getenv("BALLBUDDY_MAX_ORDER_DOLLARS","10"));max_day=float(os.getenv("BALLBUDDY_MAX_DAY_DOLLARS","30"))
         if not 0<amount<=max_order or not 0<max_day<=100000:raise ValueError("order risk cap")
         day=datetime.now(timezone.utc).date().isoformat()
         self.db.execute("BEGIN IMMEDIATE")
@@ -38,7 +38,7 @@ class Gate:
 
 class Execution:
     def __init__(self,root="data",client=None):
-        self.mode=os.getenv("COURTALPHA_EXECUTION_MODE","paper")
+        self.mode=os.getenv("BALLBUDDY_EXECUTION_MODE","paper")
         if self.mode not in ("paper","demo","production"):raise ValueError("bad execution mode")
         self.base=DEMO if self.mode=="demo" else PROD
         self.client=client
@@ -56,7 +56,7 @@ class Execution:
         price=Decimal(str(price));cid=client_id or str(uuid.uuid4())
         if not price.is_finite() or price.quantize(Decimal(".0001"))!=price:raise ValueError("price must be finite and <=4 decimal places")
         if self.mode=="production":
-            if os.getenv("COURTALPHA_LIVE_ACK")!="I_ACCEPT_REAL_MONEY_RISK" or not confirm:raise PermissionError("explicit live mode and operator confirmation required")
+            if os.getenv("BALLBUDDY_LIVE_ACK")!="I_ACCEPT_REAL_MONEY_RISK" or not confirm:raise PermissionError("explicit live mode and operator confirmation required")
             # Never submit using stale market state: verify public market is active.
             r=self.transport().get(self.base+"/markets/"+ticker)
             r.raise_for_status();market=r.json()["market"]
@@ -77,5 +77,5 @@ class Execution:
         return self.request("GET","/portfolio/orders")
     def cancel(self,order_id,confirm=False):
         if self.mode=="paper":raise ValueError("paper has no exchange orders")
-        if self.mode=="production" and (not confirm or os.getenv("COURTALPHA_LIVE_ACK")!="I_ACCEPT_REAL_MONEY_RISK"):raise PermissionError("confirm live cancellation")
+        if self.mode=="production" and (not confirm or os.getenv("BALLBUDDY_LIVE_ACK")!="I_ACCEPT_REAL_MONEY_RISK"):raise PermissionError("confirm live cancellation")
         return self.request("DELETE","/portfolio/events/orders/"+order_id)

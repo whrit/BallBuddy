@@ -56,7 +56,7 @@ class D1:
 class R2:
     def __init__(self):
         import boto3
-        self.bucket=required("R2_BUCKET");self.prefix=os.getenv("R2_PREFIX","courtalpha").strip("/")
+        self.bucket=required("R2_BUCKET");self.prefix=os.getenv("R2_PREFIX","ballbuddy").strip("/")
         self.s3=boto3.client("s3",endpoint_url=f'https://{required("CF_ACCOUNT_ID")}.r2.cloudflarestorage.com',aws_access_key_id=required("R2_ACCESS_KEY_ID"),aws_secret_access_key=required("R2_SECRET_ACCESS_KEY"),region_name="auto")
     def put(self,data,kind,league=None):
         sha=digest(data);key=f"{self.prefix}/{kind}/{sha[:2]}/{sha}"

@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 def query_parquet(store,sha,sql="SELECT * FROM dataset LIMIT 20"):
     import duckdb
     # Operator-controlled SQL; local DuckDB only. Only trusted operator SQL is permitted; not an untrusted query service.
-    with TemporaryDirectory(prefix="courtalpha-parquet-") as d:
+    with TemporaryDirectory(prefix="ballbuddy-parquet-") as d:
         p=Path(d)/"dataset.parquet";p.write_bytes(store.get(sha))
         con=duckdb.connect(config={"enable_external_access":True})
         try:

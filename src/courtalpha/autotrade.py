@@ -22,7 +22,7 @@ class Supervisor:
     def arm(self):
         if (self.e.gate.root/"KILL_SWITCH").exists():raise RuntimeError("kill switch")
         if self.e.mode=="production":
-            if os.getenv("COURTALPHA_AUTOTRADE_ACK")!="I_AUTHORIZE_UNATTENDED_REAL_MONEY_ORDERS" or os.getenv("COURTALPHA_LIVE_ACK")!="I_ACCEPT_REAL_MONEY_RISK":raise PermissionError("production not armed")
+            if os.getenv("BALLBUDDY_AUTOTRADE_ACK")!="I_AUTHORIZE_UNATTENDED_REAL_MONEY_ORDERS" or os.getenv("BALLBUDDY_LIVE_ACK")!="I_ACCEPT_REAL_MONEY_RISK":raise PermissionError("production not armed")
             if not 0<(instant(self.c["armed_until"])-datetime.now(timezone.utc)).total_seconds()<=86400:raise PermissionError("arm expires within 24 hours")
             if not self.c.get("dedicated_account_confirmed"):raise PermissionError("dedicated account required")
             # No resting orders permitted; no pagination ambiguity.
@@ -74,7 +74,7 @@ class Supervisor:
             # Recheck authorization and staleness immediately before reservation.
             self.arm()
             if age(signal["source_at"])>self.c.get("max_signal_age",30) or time.monotonic()-start>5:return "stale before order"
-        cid=str(uuid.uuid5(uuid.NAMESPACE_URL,"courtalpha:"+ticker))
+        cid=str(uuid.uuid5(uuid.NAMESPACE_URL,"ballbuddy:"+ticker))
         self.e.gate.db.execute("INSERT INTO signals VALUES (?,?)",(cid,ticker));self.e.gate.db.commit()
         return self.e.submit(ticker,"bid",count,ask,confirm=True,client_id=cid)
 

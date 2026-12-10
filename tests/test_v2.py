@@ -3,14 +3,14 @@ from unittest.mock import patch
 from datetime import datetime,timezone
 from decimal import Decimal
 import numpy as np
-from courtalpha.orderbook import Books,Gap
-from courtalpha.execution import Execution
-from courtalpha.possession import Possession,PossessionSimulator
-from courtalpha.cloud import D1,SCHEMA,digest,work_once
-from courtalpha.matching import Mapping,match
-from courtalpha.replay import replay
-from courtalpha.walkforward import walkforward
-from courtalpha.demo import demo_games
+from ballbuddy.orderbook import Books,Gap
+from ballbuddy.execution import Execution
+from ballbuddy.possession import Possession,PossessionSimulator
+from ballbuddy.cloud import D1,SCHEMA,digest,work_once
+from ballbuddy.matching import Mapping,match
+from ballbuddy.replay import replay
+from ballbuddy.walkforward import walkforward
+from ballbuddy.demo import demo_games
 class TestsV2(unittest.TestCase):
     def test_books(self):
         b=Books();t="2026-01-01T00:00:00+00:00";now=datetime.fromisoformat(t)
@@ -21,7 +21,7 @@ class TestsV2(unittest.TestCase):
         with self.assertRaises(Gap):b.apply({"type":"orderbook_delta","sid":1,"seq":5,"msg":{"market_ticker":"X"}},t)
         self.assertIsNone(b.quote("X",now))
     def test_execution_paper(self):
-        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"COURTALPHA_EXECUTION_MODE":"paper","COURTALPHA_MAX_ORDER_DOLLARS":"10","COURTALPHA_MAX_DAY_DOLLARS":"30"}):
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"BALLBUDDY_EXECUTION_MODE":"paper","BALLBUDDY_MAX_ORDER_DOLLARS":"10","BALLBUDDY_MAX_DAY_DOLLARS":"30"}):
             e=Execution(d);r=e.submit("X","bid",2,".50")
             self.assertTrue(r["paper"])
             self.assertEqual(r["payload"]["count"],"2.00")
@@ -29,7 +29,7 @@ class TestsV2(unittest.TestCase):
             (e.gate.root/"KILL_SWITCH").touch()
             with self.assertRaises(RuntimeError):e.submit("X","bid",1,".50")
     def test_production_gate(self):
-        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"COURTALPHA_EXECUTION_MODE":"production","COURTALPHA_LIVE_ACK":""}):
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"BALLBUDDY_EXECUTION_MODE":"production","BALLBUDDY_LIVE_ACK":""}):
             with self.assertRaises(PermissionError):Execution(d).submit("X","bid",1,".50",True)
     def test_demo_mock_request(self):
         import httpx
@@ -37,7 +37,7 @@ class TestsV2(unittest.TestCase):
         def handler(req):
             seen.append((req.method,req.url.path,json.loads(req.content)))
             return httpx.Response(201,json={"order_id":"demo-1","fill_count":"1.00","remaining_count":"0.00"})
-        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"COURTALPHA_EXECUTION_MODE":"demo","COURTALPHA_MAX_ORDER_DOLLARS":"10","COURTALPHA_MAX_DAY_DOLLARS":"30"}),patch("courtalpha.execution.kalshi_headers",return_value={}):
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"BALLBUDDY_EXECUTION_MODE":"demo","BALLBUDDY_MAX_ORDER_DOLLARS":"10","BALLBUDDY_MAX_DAY_DOLLARS":"30"}),patch("ballbuddy.execution.kalshi_headers",return_value={}):
             client=httpx.Client(transport=httpx.MockTransport(handler),trust_env=False)
             result=Execution(d,client).submit("X","bid",1,".50")
             self.assertEqual(result["order_id"],"demo-1")

@@ -1,7 +1,7 @@
 import argparse,json
 from .execution import Execution
 def main():
-    p=argparse.ArgumentParser(prog="courtalpha-execution")
+    p=argparse.ArgumentParser(prog="ballbuddy-execution")
     p.add_argument("--root",default="data")
     s=p.add_subparsers(dest="cmd",required=True);s.add_parser("orders")
     a=s.add_parser("submit");a.add_argument("--ticker",required=True);a.add_argument("--side",choices=["bid","ask"],required=True);a.add_argument("--count",type=int,required=True);a.add_argument("--price",required=True);a.add_argument("--confirm-live",action="store_true")

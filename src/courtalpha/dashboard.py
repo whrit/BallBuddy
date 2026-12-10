@@ -6,11 +6,11 @@ import pandas as pd
 import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
-from courtalpha.data import Game,Event,read_jsonl,live_rows
-from courtalpha.models import price
-from courtalpha.possession import parse_events,PossessionSimulator
-from courtalpha.market import quote_compare
-from courtalpha.replay import replay
+from ballbuddy.data import Game,Event,read_jsonl,live_rows
+from ballbuddy.models import price
+from ballbuddy.possession import parse_events,PossessionSimulator
+from ballbuddy.market import quote_compare
+from ballbuddy.replay import replay
 st.set_page_config(page_title="BallBuddy | Basketball intelligence",layout="wide",page_icon="CA")
 st.markdown("""<style>
 .block-container {padding-top:2rem;max-width:1450px}
@@ -18,7 +18,7 @@ st.markdown("""<style>
 .stTabs [data-baseweb="tab-list"] {gap:16px}
 .stCaption {font-size:.86rem}
 </style>""",unsafe_allow_html=True)
-st.title("COURTALPHA")
+st.title("BALLBUDDY")
 st.caption("BASKETBALL INTELLIGENCE / PROBABILISTIC PRICING / MARKET RESEARCH")
 with st.sidebar:
     st.header("Research workspace")
@@ -161,10 +161,10 @@ with tabs[5]:
     st.caption("D1 job state; R2 immutable dataset and model artifacts. External CUDA workers may claim the same queue.")
     if st.button("Refresh Cloudflare job catalog"):
         try:
-            from courtalpha.cloud import D1
+            from ballbuddy.cloud import D1
             jobs=D1().query("SELECT * FROM jobs ORDER BY created_at DESC LIMIT 100");st.dataframe(jobs,use_container_width=True)
         except Exception as e:st.warning(type(e).__name__+": cloud connection failed")
-    st.code("courtalpha-cloud upload data/nba/games.jsonl --league nba\ncourtalpha-cloud submit --league nba --dataset SHA\ncourtalpha-cloud worker --once",language="bash")
+    st.code("ballbuddy-cloud upload data/nba/games.jsonl --league nba\nballbuddy-cloud submit --league nba --dataset SHA\nballbuddy-cloud worker --once",language="bash")
 with tabs[6]:
     st.subheader("Execution audit")
     st.warning("Paper is the default. No order submission from this dashboard. Live execution is guarded and requires operator confirmation.")
@@ -178,10 +178,10 @@ with tabs[6]:
 
 with tabs[5]:
     st.subheader("Distributed worker routing")
-    st.caption("Training can be dispatched with courtalpha-compute; GPU workers poll D1. No exchange credentials on trainers.")
+    st.caption("Training can be dispatched with ballbuddy-compute; GPU workers poll D1. No exchange credentials on trainers.")
     if st.button("Refresh worker health",key="workers"):
         try:
-            from courtalpha.cloud import D1
+            from ballbuddy.cloud import D1
             st.dataframe(D1().query("SELECT id,device,seen FROM workers ORDER BY seen DESC LIMIT 50"),hide_index=True)
         except Exception as e:st.warning("Worker registry unavailable: "+type(e).__name__)
 with tabs[3]:

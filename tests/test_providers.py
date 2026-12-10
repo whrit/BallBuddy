@@ -1,6 +1,6 @@
 import unittest
-from courtalpha.data import nba_events,ncaa_events,ncaa_games
-from courtalpha.replay import replay
+from ballbuddy.data import nba_events,ncaa_events,ncaa_games
+from ballbuddy.replay import replay
 class ProviderTests(unittest.TestCase):
     def test_nba(self):
         p={"game":{"gameId":"123","actions":[{"actionNumber":1,"period":1,"clock":"PT11M00S","scoreHome":"2","scoreAway":"0","teamId":7,"actionType":"2pt"},{"actionNumber":2,"period":1,"clock":"PT10M00S","scoreHome":"","scoreAway":"3","teamId":8,"actionType":"3pt"}]}}
@@ -16,7 +16,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(z["open_quantity"],0)
         self.assertEqual(z["fills"],2)
     def test_odds_normalization(self):
-        from courtalpha.quotes import normalize_odds
+        from ballbuddy.quotes import normalize_odds
         event={"id":"a","commence_time":"2026-01-01","home_team":"A","away_team":"B","bookmakers":[{"key":"draftkings","markets":[{"key":"totals","outcomes":[{"name":"Over","price":1.91,"point":182.5}]}]}]}
         q=list(normalize_odds({"timestamp":"2026-01-01T00:00:00Z","data":[event]},"nba","later"))[0]
         self.assertEqual((q.line,q.bookmaker,q.snapshot_at),(182.5,"draftkings","2026-01-01T00:00:00Z"))

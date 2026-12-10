@@ -26,12 +26,12 @@ On the laptop, create a uv environment with Python 3.12 and install:
 ```sh
 uv sync --extra research
 # Export the same restricted R2 and D1 environment, if configured.
-uv run courtalpha-cloud init
-uv run courtalpha-compute --league nba --dataset data/nba/games.jsonl --backend ensemble --compute auto --output data/nba/pregame.pkl
-uv run courtalpha-compute --league ncaa --dataset data/ncaa/games.jsonl --backend xgb --regime walkforward --compute auto --output data/ncaa/walkforward.pkl
+uv run ballbuddy-cloud init
+uv run ballbuddy-compute --league nba --dataset data/nba/games.jsonl --backend ensemble --compute auto --output data/nba/pregame.pkl
+uv run ballbuddy-compute --league ncaa --dataset data/ncaa/games.jsonl --backend xgb --regime walkforward --compute auto --output data/ncaa/walkforward.pkl
 ```
 For live training add --events packed_events.json --regime hmm and output
-data/nba/live_hmm.pkl (or league equivalent). Use courtalpha-cloud pack-events.
+data/nba/live_hmm.pkl (or league equivalent). Use ballbuddy-cloud pack-events.
 A worker with nvidia-smi access reports CUDA and receives auto jobs preferentially.
 Healthy GPU heartbeat expires after 60 seconds; CPU workers may then claim.
 Explicit CPU jobs can run on any worker but train on CPU. Requested CUDA can
@@ -43,7 +43,7 @@ a healthy worker to reclaim a crashed job after its lease expires. For long jobs
 a background heartbeat renews the lease. A duplicate stale computation may
 produce an orphan artifact but cannot replace a newer job's result.
 Remote mode never silently falls back. Local mode never contacts Cloudflare.
-Inspect jobs with courtalpha-cloud jobs; retrieve output with download.
+Inspect jobs with ballbuddy-cloud jobs; retrieve output with download.
 Models are pickle: use a trusted worker, restricted credentials and matching
 Python/package versions. Do not load unknown artifacts. Keep a modest local
 cache. Remote training uses paid GPU VPS hours, not Cloudflare Workers AI GPU.

@@ -1,10 +1,10 @@
 import unittest
 import numpy as np
-from courtalpha.data import *
-from courtalpha.models import price,Continuous
-from courtalpha.market import *
-from courtalpha.demo import demo_games
-from courtalpha.research import train
+from ballbuddy.data import *
+from ballbuddy.models import price,Continuous
+from ballbuddy.market import *
+from ballbuddy.demo import demo_games
+from ballbuddy.research import train
 class Tests(unittest.TestCase):
     def test_clock(self):
         self.assertEqual(clock_seconds("PT11M58.00S"),718)
@@ -29,7 +29,7 @@ class Tests(unittest.TestCase):
         b=train(demo_games("nba"),"cpu","baseline")
         self.assertTrue(0<=b["metrics"]["brier"]<=1)
     def test_live_train(self):
-        from courtalpha.research import fit_live
+        from ballbuddy.research import fit_live
         games=demo_games("ncaa")[::10]
         ev={g.game_id:[Event(g.game_id,1,1800,g.home_points//4,g.away_points//4,1,"shot"),Event(g.game_id,2,1200,g.home_points//2,g.away_points//2,-1,"shot"),Event(g.game_id,3,600,g.home_points*3//4,g.away_points*3//4,1,"shot")] for g in games}
         for regime in ("none","continuous"):

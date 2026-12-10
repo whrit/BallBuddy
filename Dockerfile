@@ -4,4 +4,4 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip install --no-cache-dir '.[research]'
 EXPOSE 8080
-CMD ["python","-m","courtalpha.container_server"]
+CMD ["python","-m","ballbuddy.container_server"]

@@ -1,12 +1,12 @@
 import unittest,tempfile,sqlite3,os
 from unittest.mock import patch
 from datetime import datetime,timezone
-from courtalpha.data import Game,pregame_rows
-from courtalpha.bayes import BayesianRatings
-from courtalpha.cloud import D1
-from courtalpha.matching import automatic,rule_hash
-from courtalpha.execution import Execution
-from courtalpha.autotrade import Supervisor
+from ballbuddy.data import Game,pregame_rows
+from ballbuddy.bayes import BayesianRatings
+from ballbuddy.cloud import D1
+from ballbuddy.matching import automatic,rule_hash
+from ballbuddy.execution import Execution
+from ballbuddy.autotrade import Supervisor
 class V3(unittest.TestCase):
     def test_bayesian(self):
         r=BayesianRatings();g=Game("nba","g","2025-01-01","A","B",120,90)
@@ -40,8 +40,8 @@ class V3(unittest.TestCase):
         g,e,c=self.fixture();m=automatic([g],[e],[c],{rule_hash(c):"binary_identical"})["matches"][0]
         s={**g,"ticker":"TEST","model_sha":"hash","observed_at":g["start"],"source_at":g["start"],"home_win":.8,"paper_market":{**c,"status":"active"},"paper_book":{"orderbook_fp":{"yes_dollars":[[".45","5"]],"no_dollars":[[".50","5"]]}}}
         cfg={"lifetime_gross_limit":5,"max_contracts":1,"min_edge":.08,"approved_models":["hash"],"approved_tickers":["TEST"]}
-        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"COURTALPHA_EXECUTION_MODE":"paper","COURTALPHA_MAX_ORDER_DOLLARS":"10","COURTALPHA_MAX_DAY_DOLLARS":"30"}):
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"BALLBUDDY_EXECUTION_MODE":"paper","BALLBUDDY_MAX_ORDER_DOLLARS":"10","BALLBUDDY_MAX_DAY_DOLLARS":"30"}):
             a=Supervisor(Execution(d),cfg)
             self.assertTrue(a.step(s,m)["paper"]);self.assertEqual(a.step(s,m),"already attempted")
-        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"COURTALPHA_EXECUTION_MODE":"production","COURTALPHA_AUTOTRADE_ACK":""}):
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"BALLBUDDY_EXECUTION_MODE":"production","BALLBUDDY_AUTOTRADE_ACK":""}):
             with self.assertRaises(PermissionError):Supervisor(Execution(d),cfg).arm()

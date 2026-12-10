@@ -5,7 +5,7 @@ You are taking over BallBuddy, a standalone basketball research project. Read RE
 ## Run immediately
 1. Create uv venv with Python 3.12, uv pip install -e '.[research]'; then generate a reproducible uv.lock in your environment.
 2. Run python -m unittest discover -s tests -v.
-3. Run courtalpha --league both demo --backend xgb --device cpu; compare synthetic output with baseline. Test CUDA separately on an NVIDIA host; ensure actual device via fitted model config.
+3. Run ballbuddy --league both demo --backend xgb --device cpu; compare synthetic output with baseline. Test CUDA separately on an NVIDIA host; ensure actual device via fitted model config.
 4. Run real API smoke tests with authorized keys, capture small redacted fixtures with actual receipt times. Validate exact field mappings. Avoid excessive API usage. Do not place any orders.
 5. Train with 2+ seasons per league, hold latest season out; do not interpret synthetic metrics as historical performance.
 

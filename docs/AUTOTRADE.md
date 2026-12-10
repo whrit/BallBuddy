@@ -7,8 +7,8 @@ certified production infrastructure.
 
 After discovery and trusted model training, run:
 ```sh
-courtalpha-signals --mapping data/mappings.json --output data/signals.json --root data --regime hmm --trust-models
-courtalpha-autotrade --config examples/auto_config.json --signals data/signals.json --mapping data/mappings.json --root data
+ballbuddy-signals --mapping data/mappings.json --output data/signals.json --root data --regime hmm --trust-models
+ballbuddy-autotrade --config examples/auto_config.json --signals data/signals.json --mapping data/mappings.json --root data
 ```
 Signals are generated from fresh event timestamps (no fabricated timestamps),
 a trusted pregame/live bundle hash (SHA256 of concatenated pickle bytes), and
@@ -17,12 +17,12 @@ uses public market/book reads or injected paper_market/paper_book fixtures; the
 exchange demo can be used with corresponding demo market data. No brokerage
 credentials needed for tests. Paper is an order-intent log, not fill accounting.
 
-For real execution configure COURTALPHA_EXECUTION_MODE=production,
-COURTALPHA_LIVE_ACK=I_ACCEPT_REAL_MONEY_RISK and
-COURTALPHA_AUTOTRADE_ACK=I_AUTHORIZE_UNATTENDED_REAL_MONEY_ORDERS.
+For real execution configure BALLBUDDY_EXECUTION_MODE=production,
+BALLBUDDY_LIVE_ACK=I_ACCEPT_REAL_MONEY_RISK and
+BALLBUDDY_AUTOTRADE_ACK=I_AUTHORIZE_UNATTENDED_REAL_MONEY_ORDERS.
 Set approved_models / approved_tickers, an armed_until UTC timestamp less than
 24h ahead, dedicated_account_confirmed, explicit small gross caps. Review
-infra/courtalpha-autotrade.service; intentionally no auto-restart after error.
+infra/ballbuddy-autotrade.service; intentionally no auto-restart after error.
 Never automatically reset SQLite or risk caps. Create data/production/KILL_SWITCH
 to stop future orders (does not cancel existing orders). Existing manual execution
 CLI remains separate; do not use concurrently. Each ticker can be attempted once

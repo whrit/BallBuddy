@@ -3,7 +3,7 @@ from pathlib import Path
 from .cloud import Store,D1,work_once,parquet_bytes
 from .data import read_jsonl
 def main():
-    p=argparse.ArgumentParser(prog="courtalpha-cloud");s=p.add_subparsers(dest="cmd",required=True)
+    p=argparse.ArgumentParser(prog="ballbuddy-cloud");s=p.add_subparsers(dest="cmd",required=True)
     s.add_parser("init");a=s.add_parser("archive");a.add_argument("--root",default="data/raw")
     a=s.add_parser("upload");a.add_argument("file");a.add_argument("--kind",default="dataset");a.add_argument("--league",choices=["nba","ncaa"])
     a=s.add_parser("query");a.add_argument("sha");a.add_argument("--sql",default="SELECT * FROM dataset LIMIT 20")

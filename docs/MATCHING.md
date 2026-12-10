@@ -1,5 +1,5 @@
 # Automated matching
-courtalpha-match consumes JSON arrays of normalized schedule games
+ballbuddy-match consumes JSON arrays of normalized schedule games
 (league, game_id, home, away, start), Odds events (league, event_id, home, away,
 start, offers:[market,outcome,line]), and contracts (league,ticker,home,away,
 start,market,outcome,line,rules_primary,rules_secondary). Market names are h2h,
@@ -10,7 +10,7 @@ Optional aliases are league-scoped maps of normalized names to canonical
 normalized names. No fuzzy matching. Timezones mandatory, 30-minute tolerance.
 The output JSON contains matches and quarantine; no silent ambiguous matches.
 
-courtalpha-discover --config examples/discovery_config.json --output data/mappings.json
+ballbuddy-discover --config examples/discovery_config.json --output data/mappings.json
 --once uses NBA scoreboard / CBBD games, Odds API and Kalshi series catalog.
 Configure leagues, NCAA season, bookmakers and aliases; series is deliberately
 empty until live schemas are inspected. Each series entry requires league,
