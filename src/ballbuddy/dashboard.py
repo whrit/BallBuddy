@@ -1,6 +1,6 @@
 """BallBuddy local research terminal. No real-money submission via UI."""
 
-import json, os, pickle
+import json, os, pickle, sys
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -13,20 +13,44 @@ from ballbuddy.possession import parse_events, PossessionSimulator
 from ballbuddy.markets.pricing import quote_compare
 from ballbuddy.markets.replay import replay
 
+# Streamlit's console entry point adds the app directory, not the checkout.
+checkout = str(Path(__file__).resolve().parents[2])
+if checkout not in sys.path:
+    sys.path.append(checkout)
+
 st.set_page_config(
-    page_title="BallBuddy | Basketball intelligence", layout="wide", page_icon="CA"
+    page_title="BallBuddy | Basketball research", layout="wide",
+    page_icon="🏀", initial_sidebar_state="collapsed",
 )
-st.markdown(
-    """<style>
-.block-container {padding-top:2rem;max-width:1450px}
-[data-testid="stMetric"] {border:1px solid #79819444;border-radius:12px;padding:15px}
-.stTabs [data-baseweb="tab-list"] {gap:16px}
-.stCaption {font-size:.86rem}
-</style>""",
-    unsafe_allow_html=True,
-)
-st.title("BALLBUDDY")
-st.caption("BASKETBALL INTELLIGENCE / PROBABILISTIC PRICING / MARKET RESEARCH")
+st.html("""
+<style>
+.block-container { padding-top: 3.4rem; max-width: 83rem; }
+[data-testid="stMetric"] {
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: .5rem; padding: .85rem 1rem; font-variant-numeric: tabular-nums;
+}
+.bb-brand { display: flex; align-items: center; gap: .7rem; padding-bottom: .35rem; }
+.bb-brand i {
+    width: 1.85rem; height: 1.85rem; flex: none; border-radius: .45rem;
+    display: grid; place-items: center; color: #fff; background: #24539a;
+}
+.bb-brand i::before {
+    content: ""; width: .95rem; height: .95rem; border: 1px solid; border-radius: 50%;
+    background: linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat,
+        linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat;
+}
+.bb-brand strong { font-size: 1.4rem; font-weight: 750; letter-spacing: -.045em; }
+.bb-brand span { margin-left: auto; font-size: .8rem; }
+@media (max-width: 560px) {
+    .block-container { padding-inline: 1rem; }
+    .bb-brand span { display: none; }
+}
+</style>
+<div class="bb-brand">
+  <i aria-hidden="true"></i>
+  <strong>BallBuddy</strong><span>Research workspace · Read-only</span>
+</div>
+""")
 with st.sidebar:
     st.header("Research workspace")
     root = Path(st.text_input("Data directory", "data"))
@@ -46,8 +70,10 @@ with st.sidebar:
         "Cloud credentials are read from the environment, never entered in this UI."
     )
 leagues = ["nba", "ncaa"] if league == "both" else [league]
-tabs = st.tabs(
+(nba_board, nba_results, overview, pregame, live_game, markets, research, cloud, audit, catalog) = st.tabs(
     [
+        "NBA slate board",
+        "Results",
         "Overview",
         "Pregame pricing",
         "Live game",
@@ -58,7 +84,15 @@ tabs = st.tabs(
         "Data & Models v0.4",
     ]
 )
-with tabs[7]:
+with nba_board:
+    from ballbuddy.dashboard_nba import render as render_nba
+
+    render_nba(root)
+with nba_results:
+    from ballbuddy.dashboard_results import render as render_results
+
+    render_results(root)
+with catalog:
     from ballbuddy.dashboard_v04 import render
 
     render(root, leagues)
@@ -127,7 +161,7 @@ def render_pricing(scores, spread, total, ht, at):
     return d
 
 
-with tabs[0]:
+with overview:
     st.subheader("Research overview")
     rows = []
     for lg in leagues:
@@ -154,7 +188,7 @@ with tabs[0]:
     st.info(
         "This terminal displays locally collected data and model outputs. Empty panels indicate missing data, not zero market activity. No live orders can originate here."
     )
-with tabs[1]:
+with pregame:
     st.subheader("Pregame probability distribution")
     lg = st.selectbox("Prediction league", leagues, key="prelg")
     b = load_model(lg, "pregame.pkl")
@@ -187,7 +221,7 @@ with tabs[1]:
             st.caption(
                 "Forecast assumes this game has not yet contributed to the training dataset. Model uncertainty and future lineup changes are not fully represented."
             )
-with tabs[2]:
+with live_game:
     st.subheader("Live game state and regime inference")
     lg = st.selectbox("Live league", leagues, key="livelg")
     files = list((root / lg / "events").glob("*.jsonl"))
@@ -246,7 +280,7 @@ with tabs[2]:
             except ValueError as e:
                 st.warning(str(e))
         st.dataframe(frame.tail(100), use_container_width=True, hide_index=True)
-with tabs[3]:
+with markets:
     st.subheader("Venue market data")
     if venue != "kalshi":
         files = [p for lg in leagues for p in (root / lg / "quotes").glob("*.jsonl")]
@@ -291,7 +325,7 @@ with tabs[3]:
     st.caption(
         "Do not compare offers unless event, outcome, line and settlement rules match."
     )
-with tabs[4]:
+with research:
     st.subheader("Model experiments and paper replay")
     results = []
     for lg in leagues:
@@ -321,7 +355,7 @@ with tabs[4]:
             st.dataframe(out["ledger"], use_container_width=True)
         except Exception as e:
             st.warning(str(e))
-with tabs[5]:
+with cloud:
     st.subheader("Cloudflare model registry and training")
     st.caption(
         "D1 job state; R2 immutable dataset and model artifacts. External CUDA workers may claim the same queue."
@@ -338,7 +372,7 @@ with tabs[5]:
         "ballbuddy-cloud upload data/nba/games.jsonl --league nba\nballbuddy-cloud submit --league nba --dataset SHA\nballbuddy-cloud worker --once",
         language="bash",
     )
-with tabs[6]:
+with audit:
     st.subheader("Execution audit")
     st.warning(
         "Paper is the default. No order submission from this dashboard. Live execution is guarded and requires operator confirmation."
@@ -360,7 +394,7 @@ with tabs[6]:
         "Use the execution CLI for demo orders, production operator confirmation and reconciliation. Audit data is not guaranteed to match exchange fills until reconciled."
     )
 
-with tabs[5]:
+with cloud:
     st.subheader("Distributed worker routing")
     st.caption(
         "Training can be dispatched with ballbuddy-compute; GPU workers poll D1. No exchange credentials on trainers."
@@ -377,7 +411,7 @@ with tabs[5]:
             )
         except Exception as e:
             st.warning("Worker registry unavailable: " + type(e).__name__)
-with tabs[3]:
+with markets:
     st.subheader("Automated identity and settlement mapping")
     mp = root / "mappings.json"
     if mp.exists():
@@ -389,7 +423,7 @@ with tabs[3]:
         st.dataframe(d["quarantine"], hide_index=True)
     else:
         st.caption("No discovery output yet. See docs/MATCHING.md.")
-with tabs[6]:
+with audit:
     st.subheader("Unattended supervisor signals")
     signal_path = root / "signals.json"
     if signal_path.exists():

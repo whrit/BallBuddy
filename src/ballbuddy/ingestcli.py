@@ -168,6 +168,18 @@ def parser():
     a.add_argument("--record", action="store_true")
     a = sub.add_parser("catalog")
     a.add_argument("--season", required=True)
+    a = sub.add_parser(
+        "import-kaggle",
+        help="compare NBA telemetry to Kaggle v571; write only with --apply",
+    )
+    a.add_argument("--plan", required=True, help="sealed NBA telemetry plan")
+    a.add_argument(
+        "--source-dir", required=True, help="directory of extracted Kaggle v571 files"
+    )
+    a.add_argument(
+        "--apply", action="store_true", help="publish validated missing telemetry"
+    )
+    a.add_argument("--output")
     for name in ("export-schedule", "manifest"):
         a = sub.add_parser(name)
         a.add_argument("--season", action="append", required=True)
@@ -311,6 +323,31 @@ def _run_command(args, progress):
             progress.log(f"Saved sealed plan → {args.output}", "green")
         return
 
+    if command == "import-kaggle":
+        from .ingestion import kaggle
+
+        if league != "nba":
+            raise ValueError("Kaggle v571 is an NBA source")
+        if args.output and Path(args.output).exists():
+            raise FileExistsError(args.output)
+        if args.offline or args.apply:
+            store = LocalStore(args.state) if args.offline else CloudflareStore()
+            db = store.d1
+        else:
+            from .cloud import D1
+
+            store, db = None, D1()
+        _write_or_print(
+            args.output,
+            kaggle.import_snapshot(
+                db,
+                json.loads(Path(args.plan).read_bytes()),
+                Path(args.source_dir),
+                store=store if args.apply else None,
+                progress=progress.stage,
+            ),
+        )
+        return
     progress.stage(f"Opening {'local store' if args.offline else 'R2/D1 clients'}")
     store = LocalStore(args.state) if args.offline else CloudflareStore()
     runner = Ingestion(store)

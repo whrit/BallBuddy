@@ -6,11 +6,28 @@ from collections import Counter, defaultdict
 from .runner import SCHEMA_VERSION, instant
 from .storage import encode, sha256
 
+# A completed traditional request must have published both team and player rows.
+_NBA_COMPLETE = """nba.provider='nba' AND nba.status='complete'
+    AND EXISTS (SELECT 1 FROM json_each(nba.manifests) part
+        WHERE COALESCE(json_extract(part.value,'$.dataset'),nba.dataset)=nba.dataset
+        AND json_extract(part.value,'$.rows')>0)
+    AND (nba.dataset<>'teams' OR EXISTS (SELECT 1 FROM json_each(nba.manifests) part
+        WHERE json_extract(part.value,'$.dataset')='boxscores'
+        AND json_extract(part.value,'$.rows')>0))"""
+# Request params are stored as sorted JSON. Vintages of the same full-game
+# Stats request also count; an in-progress CDN play snapshot does not.
+_NBA_REQUEST = """nba.league='nba' AND nba.season=i.season AND nba.dataset=i.dataset
+    AND json_extract(nba.request,'$.endpoint')=json_extract(i.request,'$.endpoint')
+    AND json_extract(nba.request,'$.params')=json_extract(i.request,'$.params')"""
+_VISIBLE = f"""(m.provider<>'kaggle' OR NOT EXISTS (
+    SELECT 1 FROM ingestion_tasks i JOIN ingestion_tasks nba ON {_NBA_REQUEST}
+    WHERE i.fingerprint=m.fingerprint AND {_NBA_COMPLETE}))"""
+
 
 def manifests(store, league, season=None, dataset=None, *, limit=100):
     return store.d1.query(
-        """SELECT * FROM dataset_manifests WHERE league=? AND dataset<>'injuries'
-        AND (? IS NULL OR season=?) AND (? IS NULL OR dataset=?)
+        f"""SELECT m.* FROM dataset_manifests m WHERE league=? AND dataset<>'injuries'
+        AND (? IS NULL OR season=?) AND (? IS NULL OR dataset=?) AND {_VISIBLE}
         ORDER BY revision DESC,id LIMIT ?""",
         (league, season, season, dataset, dataset, limit),
     )
@@ -25,8 +42,8 @@ def scan_manifests(store, league, seasons, datasets=(), *, progress=None):
             if progress:
                 progress(f"Reading {season} catalog ({scanned:,} references scanned)")
             rows = store.d1.query(
-                """SELECT * FROM dataset_manifests WHERE league=? AND season=? AND dataset<>'injuries'
-                AND (fingerprint,id)>(?,?) ORDER BY fingerprint,id LIMIT 128""",
+                f"""SELECT m.* FROM dataset_manifests m WHERE league=? AND season=? AND dataset<>'injuries'
+                AND (fingerprint,id)>(?,?) AND {_VISIBLE} ORDER BY fingerprint,id LIMIT 128""",
                 (league, season, *cursor),
             )
             if not rows:

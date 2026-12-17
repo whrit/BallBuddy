@@ -778,75 +778,8 @@ class Ingestion:
                 outputs["boxscores"] = datasets.normalize(
                     dict(task, dataset="boxscores"), payload, observed, schedule
                 )
-            people = outputs.get("boxscores", outputs.get("players", ()))
-            if people:
-                fields = (
-                    "game_id",
-                    "player_id",
-                    "team_id",
-                    "name",
-                    "tip_utc",
-                    "known_at",
-                    "received_at",
-                    "reconstructed",
-                    "league",
-                    "season",
-                    "provider",
-                )
-                memberships = [
-                    dict(
-                        {k: row.get(k) for k in fields},
-                        valid_from=row["tip_utc"],
-                        provenance="appearance",
-                    )
-                    for row in people
-                    if row.get("tip_utc") and (row.get("minutes") or 0) > 0
-                ]
-                if memberships:
-                    outputs["roster_memberships"] = memberships
-            manifests = {}
             stage("writing and verifying Parquet partitions")
-            for dataset, values in outputs.items():
-                partitions = {}
-                for row in values:
-                    event = (
-                        row.get("snapshot_at")
-                        or row.get("event_at")
-                        or row.get("tip_utc")
-                        or row.get("game_date")
-                    )
-                    partition = _partition_date(event[:10], date) if event else date
-                    partitions.setdefault(partition, []).append(row)
-                for partition, records in (partitions or {date: []}).items():
-                    data = datasets.parquet(dataset, records)
-                    checksum = sha256(data)
-                    key = f"normalized/{task['league']}/{dataset}/schema=v1/season={task['season']}/date={partition}/{checksum}.parquet"
-                    self.store.put(key, data)
-                    events = [
-                        v
-                        for row in records
-                        if (
-                            v := row.get("snapshot_at")
-                            or row.get("event_at")
-                            or row.get("tip_utc")
-                        )
-                    ]
-                    known = [row["known_at"] for row in records if row.get("known_at")]
-                    label = (
-                        partition if dataset == primary else f"{dataset}:{partition}"
-                    )
-                    manifests[label] = dict(
-                        key=key,
-                        sha=checksum,
-                        rows=len(records),
-                        bytes=len(data),
-                        dataset=dataset,
-                        partition=partition,
-                        min_event=min(events, default=None),
-                        max_event=max(events, default=None),
-                        min_known=min(known, default=None),
-                        max_known=max(known, default=None),
-                    )
+            manifests = self._write_partitions(task, outputs, date)
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
             self._transition(
                 job, "failed", error=f"schema_{type(exc).__name__}", raw=raw_ref
@@ -856,6 +789,82 @@ class Ingestion:
         self._transition(job, "complete", raw=raw_ref, manifests=manifests)
         stage("published verified partitions")
         return {**result, "rows": len(rows), "partitions": len(manifests)}
+
+    def _write_partitions(self, task, outputs, date):
+        from .datasets import parquet
+
+        people = outputs.get("boxscores", outputs.get("players", ()))
+        memberships = [
+            dict(
+                {
+                    k: row.get(k)
+                    for k in (
+                        "game_id",
+                        "player_id",
+                        "team_id",
+                        "name",
+                        "tip_utc",
+                        "known_at",
+                        "received_at",
+                        "reconstructed",
+                        "league",
+                        "season",
+                        "provider",
+                    )
+                },
+                valid_from=row["tip_utc"],
+                provenance="appearance",
+            )
+            for row in people
+            if row.get("tip_utc") and (row.get("minutes") or 0) > 0
+        ]
+        if memberships:
+            outputs = {**outputs, "roster_memberships": memberships}
+        manifests = {}
+        for dataset, values in outputs.items():
+            partitions = {}
+            for row in values:
+                event = (
+                    row.get("snapshot_at")
+                    or row.get("event_at")
+                    or row.get("tip_utc")
+                    or row.get("game_date")
+                )
+                partition = _partition_date(event[:10], date) if event else date
+                partitions.setdefault(partition, []).append(row)
+            for partition, records in (partitions or {date: []}).items():
+                data = parquet(dataset, records)
+                checksum = sha256(data)
+                key = f"normalized/{task['league']}/{dataset}/schema=v1/season={task['season']}/date={partition}/{checksum}.parquet"
+                self.store.put(key, data)
+                events = [
+                    v
+                    for row in records
+                    if (
+                        v := row.get("snapshot_at")
+                        or row.get("event_at")
+                        or row.get("tip_utc")
+                    )
+                ]
+                known = [row["known_at"] for row in records if row.get("known_at")]
+                label = (
+                    partition
+                    if dataset == task["dataset"]
+                    else f"{dataset}:{partition}"
+                )
+                manifests[label] = dict(
+                    key=key,
+                    sha=checksum,
+                    rows=len(records),
+                    bytes=len(data),
+                    dataset=dataset,
+                    partition=partition,
+                    min_event=min(events, default=None),
+                    max_event=max(events, default=None),
+                    min_known=min(known, default=None),
+                    max_known=max(known, default=None),
+                )
+        return manifests
 
 
 def _box_without_comments(body):

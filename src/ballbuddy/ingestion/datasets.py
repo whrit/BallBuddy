@@ -30,6 +30,7 @@ NBA_PLAYS = "/stats/playbyplayv3"
 NBA_BOX = "/stats/boxscoretraditionalv3"
 NBA_ADVANCED = "/stats/boxscoreadvancedv3"
 NBA_LOGS = "/stats/playergamelogs"
+SGO_EVENTS = "/v2/events/"
 CBBD_LIMITS = {
     "/games": 3000,
     "/games/players": 1000,
@@ -778,6 +779,9 @@ def fetch(task):
     }:
         origin = "https://api.the-odds-api.com"
         headers["x-api-key"] = required("ODDS_API_KEY")
+    elif provider == "sportsgameodds" and endpoint == SGO_EVENTS:
+        origin = "https://api.sportsgameodds.com"
+        headers["x-api-key"] = required("SPORTS_ODDS_API_KEY_HEADER")
     else:
         raise ValueError("unsupported provider endpoint")
     try:

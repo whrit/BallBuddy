@@ -9,7 +9,8 @@ Start with the [v0.4 runbook](docs/RUNBOOK_04.md), [implementation ledger](docs/
 uv sync --locked --extra research
 uv run ballbuddy-ingest estimate --seasons 3 --active-days 180 --snapshots-per-day 2
 OMP_NUM_THREADS=1 uv run --locked --extra research python -m unittest discover -s tests -v
-uv run streamlit run src/ballbuddy/dashboard.py --server.address 127.0.0.1
+env -u PYTHON_DOTENV_DISABLED BALLBUDDY_ENV_FILE="${BALLBUDDY_ENV_FILE:-$PWD/.env}" \
+  uv run --locked --extra research streamlit run src/ballbuddy/dashboard.py --server.address 127.0.0.1
 ```
 The demo uses synthetic games, not historical outcomes. It saves separate demo artifacts. On your Apple Silicon MacBook, CPU is the automatic choice; CUDA is for an NVIDIA-equipped Linux/Windows host, not MPS. To use a deliberately dependency-light baseline, run demo with --backend baseline. XGBoost is the intended default; CatBoost is optional. The HMM, Kalman filter and NumPy score simulation remain CPU-based. Models are serialized with pickle: load only locally generated trusted artifacts.
 

@@ -759,6 +759,8 @@ def _live_rows(game, plays, starters, reconstructed, limit):
     arrivals = []
     tip = _time(game.start)
     for row in plays:
+        if row.get("provider") == "kaggle":
+            continue  # A published snapshot is not a stream of observed revisions.
         known = _available(row, reconstructed)
         clock_time = _time(row.get("event_at"))
         if known is not None and clock_time is not None and clock_time >= tip:
