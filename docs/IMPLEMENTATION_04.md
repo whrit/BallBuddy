@@ -2,7 +2,7 @@
 
 ## Baseline
 
-- `main` at `b85d47f`, clean tracked worktree at start; BallBuddy rename and dotenv configuration are already in the checkout. No `AGENTS.md` found. `.python-version` pins Python 3.12; `uv.lock` is present.
+- `main` at `b85d47f`, clean tracked worktree at start; BallBuddy rename and dotenv configuration are already in the checkout. `.python-version` pins Python 3.12; `uv.lock` is present.
 - `uv run --locked --extra research python -m unittest discover -s tests -v` passed all 23 v0.3 tests before editing.
 - Existing cloud path: R2 content-addressed artifacts, D1 lease/heartbeat jobs, artifact download, externally hosted CUDA worker, and CPU fallback. Existing research inputs are local JSONL, and cloud archive is explicit. Existing execution is separate; no execution has been enabled or exercised against real accounts.
 - No deployments, paid backfills, purchases or orders are authorized for this implementation. Live provider, R2/D1 and GPU behavior must be reported separately from fixture evidence.
